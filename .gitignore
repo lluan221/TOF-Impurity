@@ -1,0 +1,160 @@
+# ============================================================
+# TOF-Impurity .gitignore
+# Tracked scope (中等 tracked):
+#   src/ + data/*.csv + data/*.db + tests/ + docs/ + memory/ +
+#   入口 (TOF-Impurity-v5.1.py + v5.1.1.py + .spec) +
+#   peak_analyze.py + TOF-Parse.py + TOF-Report.py +
+#   当前 release (releases/v5.1.1-onedir/) + 前版本入口 (.spec 重建用) +
+#   项目文档 + scripts/ + peaks.csv
+# ============================================================
+
+# Python
+__pycache__/
+*.pyc
+*.pyo
+*.pyd
+.pytest_cache/
+*.egg-info/
+
+# Build artifacts
+build/
+dist/
+*.spec.bak
+
+# ============================================================
+# 历史 releases (v4.5~v5.0 + v4.2~v4.4) — 不进 git, 历史用 git tag 管理
+# ============================================================
+releases/v4.5-onedir/
+releases/v4.5-onedir.zip
+releases/v4.6-onedir/
+releases/v4.6-onedir.zip
+releases/v4.7-onedir/
+releases/v7-onedir.zip
+releases/v4.8-onedir/
+releases/v4.8-onedir.zip
+releases/v4.9-onedir/
+releases/v4.9-onedir.zip
+releases/v5.0-onedir/
+releases/v5.0-onedir.zip
+releases/v4.2/
+releases/v4.3/
+releases/v4.4/
+releases/v4.4.1-onedir/
+
+# 历史 zip (保留 v5.1.1-onedir/ 作为当前; 历史 zip 都忽略)
+releases/v5.1-onedir.zip
+releases/v5.1.1-onedir.zip
+
+# ============================================================
+# 远古 releases (v3.2~v4.1) — 已删 (中等清理)
+# ============================================================
+releases/v3.2-combined/
+releases/v3.3-dual-exe/
+releases/v4.0/
+releases/v4.1/
+
+# ============================================================
+# 旧入口脚本 (v3.0~v5.0) — 已删 (中等清理)
+# ============================================================
+TOF-Impurity-v3.0.py
+TOF-Impurity-v4.0.py
+TOF-Impurity-v4.0.spec
+TOF-Impurity-v4.1.py
+TOF-Impurity-v4.1.spec
+TOF-Impurity-v4.2.py
+TOF-Impurity-v4.2.spec
+TOF-Impurity-v4.3.py
+TOF-Impurity-v4.3.spec
+TOF-Impurity-v4.4.py
+TOF-Impurity-v4.4.spec
+TOF-Impurity-v4.4-onedir.spec
+TOF-Impurity-v4.5.py
+TOF-Impurity-v4.5.spec
+TOF-Impurity-v4.5-onedir.spec
+TOF-Impurity-v4.6.py
+TOF-Impurity-v4.6-onedir.spec
+TOF-Impurity-v4.7.py
+TOF-Impurity-v4.7-onedir.spec
+TOF-Impurity-v4.8.py
+TOF-Impurity-v4.8-onedir.spec
+TOF-Impurity-v4.9.py
+TOF-Impurity-v4.9-onedir.spec
+TOF-Impurity-v5.0.py
+TOF-Impurity-v5.0-onedir.spec
+
+# ============================================================
+# 调试/计时/提取脚本 (内部清理列表 + 未实际使用)
+# ============================================================
+_diag_windows.ps1
+_diag_windows2.ps1
+_time_python_startup.ps1
+_time_startup.ps1
+_time_startup2.ps1
+_time_startup3.ps1
+pyi_rth_stdlib.py
+extract_impurity_dict.py
+extract_peptide_dict.py
+build_tof_peak_analyze_xlsm.py
+
+# ============================================================
+# 安装文档 (legacy, 已废)
+# ============================================================
+INSTALL.txt
+
+# ============================================================
+# Excel / VBA 资产 — 非源码, 单独仓库管理
+# ============================================================
+*.xls
+*.xlsx
+*.xlsm
+TOF-Peak-Analyze.xlsm
+releases/TOF-Impurity.xlsm
+vba_src/
+projects/
+
+# ============================================================
+# 历史归档 (含 9 个 archive/<日期> + archive_old/)
+# ============================================================
+archive/
+archive_old/
+
+# ============================================================
+# 旧字典 (内部清理列表: 13MB peptide_dict.csv/xlsx 等)
+# ============================================================
+peptide_dict.csv
+impurity_dict.csv
+
+# ============================================================
+# 数据层废弃文件 (JSON 已废, unimod.xml 由 spec 白名单外)
+# ============================================================
+data/amino_acids.json
+data/modifications.json
+data/unimod.xml
+data/unimod.xml.sha256
+
+# ============================================================
+# 编辑器 / OS / AI / 临时文件
+# ============================================================
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
+*.swp
+*~
+.claude/
+_healthcheck_tmp.py
+
+# ============================================================
+# 一次性健康检查报告 (本地看, 不进 git)
+# ============================================================
+REPORT_HEALTH.md
+
+# ============================================================
+# 示例数据 (peak_analyze.py 用例, 非必需, 测试自带)
+# ============================================================
+peak_analyze_example.csv
+
+# ============================================================
+# 调试截图 (内部清理列表)
+# ============================================================
+hint_*.png

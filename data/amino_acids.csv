@@ -1,0 +1,45 @@
+# TOF amino acid residue table — schema_version=2
+# columns: code_3,code_1,name,mass_mono,composition
+# composition: element:count;... (semicolon-separated; omit zero-count)
+# mass_mono: monoisotopic residue mass (dehydrated, peptide form) — 5-decimal precision
+#   computed from composition × 5-decimal ATOMIC table (src/tof/constants.py).
+code_3,code_1,name,mass_mono,composition
+Ala,A,Alanine,71.03713,C:3;H:5;N:1;O:1
+Arg,R,Arginine,156.10115,C:6;H:12;N:4;O:1
+Asn,N,Asparagine,114.04294,C:4;H:6;N:2;O:2
+Asp,D,Aspartic acid,115.02695,C:4;H:5;N:1;O:3
+Cys,C,Cysteine,103.00920,C:3;H:5;N:1;O:1;S:1
+Gln,Q,Glutamine,128.05860,C:5;H:8;N:2;O:2
+Glu,E,Glutamic acid,129.04261,C:5;H:7;N:1;O:3
+Gly,G,Glycine,57.02147,C:2;H:3;N:1;O:1
+His,H,Histidine,137.05893,C:6;H:7;N:3;O:1
+Ile,I,Isoleucine,113.08411,C:6;H:11;N:1;O:1
+Leu,L,Leucine,113.08411,C:6;H:11;N:1;O:1
+Lys,K,Lysine,128.09501,C:6;H:12;N:2;O:1
+Met,M,Methionine,131.04052,C:5;H:9;N:1;O:1;S:1
+Phe,F,Phenylalanine,147.06845,C:9;H:9;N:1;O:1
+Pro,P,Proline,97.05279,C:5;H:7;N:1;O:1
+Ser,S,Serine,87.03204,C:3;H:5;N:1;O:2
+Thr,T,Threonine,101.04770,C:4;H:7;N:1;O:2
+Trp,W,Tryptophan,186.07935,C:11;H:10;N:2;O:1
+Tyr,Y,Tyrosine,163.06336,C:9;H:9;N:1;O:2
+Val,V,Valine,99.06845,C:5;H:9;N:1;O:1
+Aad,,α-aminoadipic acid,143.05827,C:6;H:9;N:1;O:3
+Aib,,α-aminoisobutyric acid,85.05279,C:4;H:7;N:1;O:1
+Orn,,Ornithine,114.07935,C:5;H:10;N:2;O:1
+Pen,,Penicillamine,131.04052,C:5;H:9;N:1;O:1;S:1
+Sec,U,Selenocysteine,150.95365,C:3;H:5;N:1;O:1;Se:1
+Pyl,O,Pyrrolysine,237.14780,C:12;H:19;N:3;O:2
+AEEA,,"8-Amino-3,6-dioxaoctanoic acid (PEG2-amine)",145.07393,C:6;H:11;N:1;O:3
+C20,,"Eicosanedioic acid monoamide residue (1,20-eicosanedioic acid)",324.26661,C:20;H:36;O:3
+gGlu,,γ-linked glutamic acid,129.04261,C:5;H:7;N:1;O:3
+Hyp,,Hydroxyproline,113.04770,C:5;H:7;N:1;O:2
+Cit,,Citrulline,157.08516,C:6;H:11;N:3;O:2
+Hyl,,Hydroxylysine,144.08992,C:6;H:12;N:2;O:2
+Nle,,Norleucine,113.08411,C:6;H:11;N:1;O:1
+Nva,,Norvaline,99.06845,C:5;H:9;N:1;O:1
+Sar,,Sarcosine (N-methyl-Gly),71.03713,C:3;H:5;N:1;O:1
+Dab,,"2,4-Diaminobutyric acid",100.06369,C:4;H:8;N:2;O:1
+Dap,,"2,3-Diaminopropionic acid",86.04803,C:3;H:6;N:2;O:1
+Bla,,β-Alanine,71.03713,C:3;H:5;N:1;O:1
+Phg,,Phenylglycine,133.05279,C:8;H:7;N:1;O:1
