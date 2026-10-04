@@ -294,10 +294,10 @@ class App(tk.Tk):
                         variable=self.var_search_aa_loss,
                         command=self._on_combo_toggle).grid(
             row=0, column=0, sticky=tk.W)
-        ttk.Label(self.cb_frame, text="缺N=").grid(row=0, column=1, sticky=tk.E, padx=(8, 2))
+        ttk.Label(self.cb_frame, text="K=").grid(row=0, column=1, sticky=tk.E, padx=(8, 2))
         self.cmb_aa_loss_count = ttk.Combobox(
             self.cb_frame, textvariable=self.var_aa_loss_count,
-            values=tuple(str(i) for i in range(1, 11)),  # N=1..10 (缺失数)
+            values=tuple(str(i) for i in range(1, 11)),  # K 缺失 1..10
             state="readonly", width=3, font=_FONT)
         self.cmb_aa_loss_count.grid(row=0, column=2, sticky=tk.W)
 
@@ -306,10 +306,10 @@ class App(tk.Tk):
                         variable=self.var_search_aa_insertion,
                         command=self._on_combo_toggle).grid(
             row=1, column=0, sticky=tk.W)
-        ttk.Label(self.cb_frame, text="插N=").grid(row=1, column=1, sticky=tk.E, padx=(8, 2))
+        ttk.Label(self.cb_frame, text="I=").grid(row=1, column=1, sticky=tk.E, padx=(8, 2))
         self.cmb_aa_insertion_count = ttk.Combobox(
             self.cb_frame, textvariable=self.var_aa_insertion_count,
-            values=tuple(str(i) for i in range(1, 6)),  # N=1..5 (插入数)
+            values=tuple(str(i) for i in range(1, 6)),  # I 插入 1..5
             state="readonly", width=3, font=_FONT)
         self.cmb_aa_insertion_count.grid(row=1, column=2, sticky=tk.W)
 
@@ -318,10 +318,10 @@ class App(tk.Tk):
                         variable=self.var_search_byproduct,
                         command=self._on_combo_toggle).grid(
             row=2, column=0, sticky=tk.W)
-        ttk.Label(self.cb_frame, text="叠M=").grid(row=2, column=1, sticky=tk.E, padx=(8, 2))
+        ttk.Label(self.cb_frame, text="M=").grid(row=2, column=1, sticky=tk.E, padx=(8, 2))
         self.cmb_byproduct_max_count = ttk.Combobox(
             self.cb_frame, textvariable=self.var_byproduct_max_count,
-            values=tuple(str(i) for i in range(1, 6)),  # M=1..5 (叠加数)
+            values=tuple(str(i) for i in range(1, 6)),  # M 叠加 1..5
             state="readonly", width=3, font=_FONT)
         self.cmb_byproduct_max_count.grid(row=2, column=2, sticky=tk.W)
 
@@ -628,7 +628,7 @@ class App(tk.Tk):
             f"v5.1.1 窗口 + 标签优化:\n"
             f"  • 默认窗口 1280x900 → 1280x720 (适配 1366x768 等小屏)\n"
             f"  • minsize 1000x600 → 1000x540\n"
-            f"  • 标签 K=/M= 改为缺N=/插N=/叠M= (区分 K 的两种用途)\n"
+            f"  • 标签缺N/插N/叠M → K/I/M (3字母全不同, 避免共享 N 字符误读)\n"
             f"\n"
             f"v5.1 杂质库扩充:\n"
             f"  • 43 → 63 修饰 (+20): 缩合剂封端 / 二硫键副产物 / 氧化扩展 / 磷酸 / 糖化 / 烷化\n"
