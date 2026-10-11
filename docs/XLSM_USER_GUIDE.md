@@ -30,7 +30,7 @@
 - 离线工作 (除非要 Unimod 全库)
 
 **vs Python 流水线 (v3.3)**:
-| | xlsx (v3.4) | Python 流水线 (v3.3) |
+| 维度 | xlsx (v3.4) | Python 流水线 (v3.3) |
 |---|---|---|
 | 分发 | 1 文件 | 2 文件 (Parse + Report) |
 | 启动 | 双击 | 双击 .exe |

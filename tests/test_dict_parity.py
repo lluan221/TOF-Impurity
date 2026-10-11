@@ -61,11 +61,11 @@ def test_force_inline_works():
 
 
 def test_csv_data_shape():
-    """CSV 数据应当完整: 20 标准 + 19 非标 + 22 1-letter + 63 修饰 + 11 类别.
+    """CSV 数据应当完整: 20 标准 + 19 非标 + 22 1-letter + 69 修饰 + 11 类别.
 
-    v3.0 → v5.1 数量变化:
+    v3.0 → v5.2 数量变化:
       NONSTD_RESIDUE: 9 → 19 (v4.6 加 10 个非标)
-      ALL_MODIFICATIONS: 38 → 63 (v5.1 加 20 条 + 4 个新类别)
+      ALL_MODIFICATIONS: 38 → 63 (v5.1 加 20 条 + 4 个新类别) → 69 (v5.2 加 6 条: 二甲胺/Arg→Orn/Cys β-elim/Tyr(Me)/Bn/TFA 共价)
       MODIFICATIONS 类别: 7 → 11 (缩合剂封端/磷酸/糖化/烷化 4 个新类)
     """
     m = _reload()
@@ -75,8 +75,8 @@ def test_csv_data_shape():
         f"expected 19 nonstandard, got {len(m.NONSTD_RESIDUE)}"
     assert len(m.AA_1TO3) == 22, \
         f"expected 22 1-letter codes, got {len(m.AA_1TO3)}"
-    assert len(m.ALL_MODIFICATIONS) == 63, \
-        f"expected 63 mods, got {len(m.ALL_MODIFICATIONS)}"
+    assert len(m.ALL_MODIFICATIONS) == 69, \
+        f"expected 69 mods, got {len(m.ALL_MODIFICATIONS)}"
     assert len(m.MODIFICATIONS) == 11, \
         f"expected 11 categories, got {len(m.MODIFICATIONS)}"
 

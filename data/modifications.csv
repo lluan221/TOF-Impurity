@@ -11,6 +11,7 @@ category,脱水/环化,Dehydration (-H2O),,脱水,-18.0106,23,Ser;Thr;Asp;Asn;Gl
 category,脱水/环化,Aspartimide formation (-H2O),,天冬氨酸亚胺形成,-18.0106,,Asp,H:-2;O:-1
 category,脱水/环化,Asparaginimide formation (-NH3),,天冬酰胺亚胺形成,-17.0265,,Asn,N:-1;H:-3
 category,脱水/环化,Glutaminimide formation (-NH3),,谷氨酰胺亚胺形成,-17.0265,,Gln,N:-1;H:-3
+category,脱水/环化,Cys β-elimination (-H2S),,Cys 脱水生成脱氢丙氨酸 (dehydroAla),-33.9877,,Cys,H:-2;S:-1
 category,盐加合物,Sodium adduct (+Na-H),,钠加合物,21.9819,30,,Na:1;H:-1
 category,盐加合物,Potassium adduct (+K-H),,钾加合物,37.9559,38,,K:1;H:-1
 category,盐加合物,Ammonium adduct (+NH4-H),,铵加合物,18.0338,,,N:1;H:3;H_removed:1
@@ -37,11 +38,16 @@ category,保护基残留,StBu residue,,S-叔丁基硫保护,88.0354,,Cys,
 category,保护基残留,Acm residue,,乙酰氨基甲基保护,71.0371,,Cys,
 category,保护基残留,Mob residue,,对甲氧基苄基保护,108.0211,,Cys,
 category,保护基残留,Z (Cbz) residue,,苄氧羰基保护,134.0368,,Lys;His;Cys,
+category,保护基残留,Tyr(Me) demethylation (-CH2),,Tyr(O-Me) 脱甲基 (碱性条件丢失保护基),-14.0157,,Tyr(Me),C:-1;H:-2
+category,保护基残留,Benzylation (+Bn),,苄基化 (N-/O-/S- 上 Bn 残留),90.0470,,Lys;Cys;Ser;Thr;Tyr,C:7;H:6
+category,保护基残留,TFA covalent modification (+CF3CO),,TFA 共价修饰 (TFA/哌啶/脱保护副反应产物),95.9823,,Lys;His;Cys;Ser;Thr;Tyr,C:2;F:3;O:1;H:-1
 category,保护基残留,Ac (Acetylation),,乙酰化,42.0106,1,,C:2;H:2;O:1
 category,保护基残留,Formylation (CHO),,甲酰化,28.0101,,,
 category,氨基酸转化,Deamidation (Asn→Asp / Gln→Glu),,脱酰胺,0.9840,7,Asn;Gln,N:-1;H:-1;O:1
 category,氨基酸转化,Citrulline (Arg→Cit),,精氨酸→瓜氨酸转化,0.9840,,Arg,N:-1;H:-1;O:1
 category,氨基酸转化,Piperidine amide (Asp/Glu),,Asp/Glu 侧链与哌啶形成酰胺 (Fmoc 脱保护副反应),67.0786,,Asp;Glu,C:5;H:9;N:1;O:-1
+category,氨基酸转化,Arg to Orn (deguanidination),,精氨酸脱胍基 (arginase / 酸水解副反应),-43.0296,,Arg,C:-1;N:-2;H:-3
+category,氨基酸转化,Dimethylamine amide (Asp/Glu),,Asp/Glu 侧链与二甲胺形成 N-N-二甲基酰胺 (DMF 降解或 DMA 残留副反应),27.0473,,Asp;Glu,C:2;H:5;N:1;O:-1
 category,二硫键,Disulfide bond (-2H),,二硫键形成 (一对 Cys),-2.0157,39,Cys,H:-2
 category,其他,Methylation (+CH2),,甲基化,14.0157,34,,C:1;H:2
 category,其他,Dimethylation (+2CH2),,二甲基化,28.0313,36,,C:2;H:4

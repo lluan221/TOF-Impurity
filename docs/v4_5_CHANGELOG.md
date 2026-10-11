@@ -131,7 +131,7 @@ NIST 单同位素, 5 位小数. 所有新条目经 `_mass_from_composition` 重�
 | `datas` 白名单 (3 个 csv/db) 替代整目录搬 | unimod.xml + *.json + *.sha256 | 2.4M |
 | `excludes=['ssl','_ssl']` + 手动剔 libcrypto/libssl/_ssl | libcrypto-3.dll + libssl-3.dll + _ssl.pyd | ~5.2M |
 | `strip=True` + `upx_exclude` 显式列大 DLL | 符号表 + UPX 压缩开销 | ~0.5M |
-| **总节省** | | **~8M** (32M → 24M) |
+| **总节省** | — | **~8M** (32M → 24M) |
 
 **项目无网络/HTTPS**, libcrypto/libssl 删除安全 (Tkinter/Tcl 二进制本身不链接 OpenSSL).
 

@@ -13,6 +13,8 @@ MODIFICATIONS: Dict[str, Dict[str, float]] = {
         'Aspartimide formation (-H2O)':     -18.0106,
         'Asparaginimide formation (-NH3)': -17.0265,
         'Glutaminimide formation (-NH3)':   -17.0265,
+        # v5.2: Cys β-elimination → DehydroAla (脱硫脱硫氢)
+        'Cys β-elimination (-H2S)':        -33.9877,
     },
     '盐加合物': {
         'Sodium adduct (+Na-H)':    21.9819,
@@ -48,6 +50,12 @@ MODIFICATIONS: Dict[str, Dict[str, float]] = {
         'Acm residue':        71.0371,
         'Mob residue':       108.0211,
         'Z (Cbz) residue':   134.0368,
+        # v5.2: Tyr(OMe) 碱性脱甲基 (-CH2)
+        'Tyr(Me) demethylation (-CH2)': -14.0157,
+        # v5.2: 苄基化 (Bn-Cl + N-H/O-H/S-H → N-Bn/O-Bn/S-Bn, 净 +C7H6)
+        'Benzylation (+Bn)':  90.0470,
+        # v5.2: TFA 共价修饰 (TFA 酰氯与 N-H/O-H 反应, 净 +CF3CO-H)
+        'TFA covalent modification (+CF3CO)': 95.9823,
         'Ac (Acetylation)':   42.0106,
         'Formylation (CHO)':  28.0101,
     },
@@ -58,6 +66,12 @@ MODIFICATIONS: Dict[str, Dict[str, float]] = {
         # 反应: R-COOH + HN(C5H10) → R-CO-N(C5H10) + H2O
         # 净元素: +C5H9N - O = 67.0786 Da (C5H10N 残基 - OH)
         'Piperidine amide (Asp/Glu)':     67.0786,
+        # v5.2: 二甲胺 (DMF 降解/DMA 残留) 与 Asp/Glu 侧链 -COOH 形成 N,N-二甲基酰胺
+        # 反应: R-COOH + HN(CH3)2 → R-CO-N(CH3)2 + H2O
+        # 净元素: +C2H5N - O = 27.0473 Da
+        'Dimethylamine amide (Asp/Glu)': 27.0473,
+        # v5.2: Arg 脱胍 → Orn (arginase / 强酸水解), 净 -CH(NH)NH = -C:1;N:-2;H:-3
+        'Arg to Orn (deguanidination)': -43.0296,
     },
     '二硫键': {
         'Disulfide bond (-2H)': -2.0157,
@@ -90,6 +104,7 @@ MODIFICATION_APPLIES_TO: Dict[str, List[str]] = {
     'Aspartimide formation (-H2O)':     ['Asp'],
     'Asparaginimide formation (-NH3)': ['Asn'],
     'Glutaminimide formation (-NH3)':   ['Gln'],
+    'Cys β-elimination (-H2S)':         ['Cys'],
     # 盐加合物 (非特异)
     'Sodium adduct (+Na-H)':    [],
     'Potassium adduct (+K-H)':  [],
@@ -117,12 +132,17 @@ MODIFICATION_APPLIES_TO: Dict[str, List[str]] = {
     'Acm residue':     ['Cys'],
     'Mob residue':     ['Cys'],
     'Z (Cbz) residue': ['Lys', 'His', 'Cys'],
+    'Tyr(Me) demethylation (-CH2)':     ['Tyr'],
+    'Benzylation (+Bn)':                ['Lys', 'Cys', 'Ser', 'Thr', 'Tyr'],
+    'TFA covalent modification (+CF3CO)': ['Lys', 'His', 'Cys', 'Ser', 'Thr', 'Tyr'],
     'Ac (Acetylation)': [],
     'Formylation (CHO)': [],
     # 氨基酸转化
     'Deamidation (Asn→Asp / Gln→Glu)': ['Asn', 'Gln'],
     'Citrulline (Arg→Cit)':             ['Arg'],
     'Piperidine amide (Asp/Glu)':      ['Asp', 'Glu'],
+    'Dimethylamine amide (Asp/Glu)':   ['Asp', 'Glu'],
+    'Arg to Orn (deguanidination)':     ['Arg'],
     # 二硫键
     'Disulfide bond (-2H)': ['Cys'],
     # 其他 (非特异)

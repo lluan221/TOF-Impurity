@@ -1,4 +1,4 @@
-"""Tkinter GUI: 单窗口解析界面 (v5.1.1).
+"""Tkinter GUI: 单窗口解析界面 (v5.2).
 
 公开 API: ``main``.
 
@@ -29,11 +29,13 @@ v4.7 相对 v4.6 改动:
 from __future__ import annotations
 
 import math
+import os
 import sys
 import time
 import tkinter as tk
 from datetime import datetime
 from tkinter import filedialog, messagebox, ttk
+from pathlib import Path
 from typing import List, Optional, Tuple
 
 from .analyze import AnalysisResult, analyze
@@ -93,7 +95,7 @@ class App(tk.Tk):
 
     def __init__(self) -> None:
         super().__init__()
-        self.title("TOF-Impurity v5.1.1 — 多肽质谱杂质解析")
+        self.title("TOF-Impurity v5.2 — 多肽质谱杂质解析")
         self.geometry("1280x720")
         self.minsize(1000, 540)
 
@@ -192,6 +194,8 @@ class App(tk.Tk):
 
         # 帮助
         m_help = tk.Menu(menubar, tearoff=False)
+        m_help.add_command(label="杂质索引 (Yang 2016)...", command=self._show_yang_index)
+        m_help.add_separator()
         m_help.add_command(label="关于 TOF-Impurity", command=self._show_about)
         menubar.add_cascade(label="帮助", menu=m_help)
 
@@ -200,7 +204,7 @@ class App(tk.Tk):
     def _build_ui(self) -> None:
         """创建窗口组件."""
         # 顶部标题栏
-        ttk.Label(self, text="TOF-Impurity v5.1.1 — 多肽质谱杂质解析",
+        ttk.Label(self, text="TOF-Impurity v5.2 — 多肽质谱杂质解析",
                   font=_FONT_TITLE).pack(side=tk.TOP, pady=(8, 4))
 
         # 单同位素峰提示条 (浅黄, 加粗, 醒目)
@@ -599,6 +603,43 @@ class App(tk.Tk):
     # 关于对话框
     # ============================================================
 
+    def _show_yang_index(self) -> None:
+        """打开 Yang 2016 杂质索引 (PDF 之外的 MD 速查版)."""
+        import subprocess
+        # 三级回退定位 docs/references/Yang2016_AppI_impurity_index.md
+        here = Path(__file__).resolve().parent
+        candidates = [
+            Path(sys.executable).parent / "docs" / "references" / "Yang2016_AppI_impurity_index.md",
+            Path(getattr(sys, "_MEIPASS", "")) / "docs" / "references" / "Yang2016_AppI_impurity_index.md",
+            here.parent.parent / "docs" / "references" / "Yang2016_AppI_impurity_index.md",
+        ]
+        target = None
+        for c in candidates:
+            try:
+                if c.is_file():
+                    target = c
+                    break
+            except OSError:
+                continue
+        if target is None:
+            messagebox.showerror(
+                "未找到索引文件",
+                "找不到 Yang 2016 杂质索引.\n\n"
+                "期望位置:\n  " + "\n  ".join(str(c) for c in candidates) +
+                "\n\n请确认 docs/references/Yang2016_AppI_impurity_index.md 存在, "
+                "或重新 git pull 拉取仓库.",
+            )
+            return
+        try:
+            if sys.platform == "win32":
+                os.startfile(str(target))  # noqa: S606  (Windows 内置)
+            elif sys.platform == "darwin":
+                subprocess.Popen(["open", str(target)])
+            else:
+                subprocess.Popen(["xdg-open", str(target)])
+        except OSError as e:
+            messagebox.showerror("打开失败", f"无法打开索引文件:\n{target}\n\n{e}")
+
     def _show_about(self) -> None:
         """弹关于窗口."""
         win = tk.Toplevel(self)
@@ -615,7 +656,7 @@ class App(tk.Tk):
         n_mods = len(ALL_MODIFICATIONS)
 
         info = (
-            f"TOF-Impurity v5.1.1\n"
+            f"TOF-Impurity v5.2\n"
             f"多肽质谱杂质解析工具\n"
             f"\n"
             f"作者:      Liqiang\n"
@@ -624,6 +665,11 @@ class App(tk.Tk):
             f"Tk:        {self.tk.call('info', 'patchlevel')}\n"
             f"数据源:    20 标准 + {n_non} 非标 AA, "
             f"{n_1letter} 个 1-letter 码, {n_mods} 个修饰\n"
+            f"\n"
+            f"v5.2 杂质库扩充 + 参考资料:\n"
+            f"  • 63 → 69 修饰 (+6): 二甲胺 / Arg→Orn / Cys β-elim / Tyr(Me) / Bn / TFA 共价\n"
+            f"  • ATOMIC 扩 F 元素 (TFA covalent modification +CF3CO)\n"
+            f"  • 帮助菜单加 '杂质索引 (Yang 2016)' — 打开 docs/references/ 内 MD 速查\n"
             f"\n"
             f"v5.1.1 窗口 + 标签优化:\n"
             f"  • 默认窗口 1280x900 → 1280x720 (适配 1366x768 等小屏)\n"

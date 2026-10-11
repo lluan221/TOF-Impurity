@@ -1,4 +1,4 @@
-"""TOF-Impurity v5.1.1 — 多肽质谱杂质解析.
+"""TOF-Impurity v5.2 — 多肽质谱杂质解析.
 
 包结构:
     constants    — 物理常量 / 原子量
@@ -124,4 +124,4 @@ __all__ = [
     "SessionState", "cli",
 ]
 
-__version__ = "5.1.1"
+__version__ = "5.2"

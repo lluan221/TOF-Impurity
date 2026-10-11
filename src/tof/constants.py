@@ -39,6 +39,7 @@ ATOMIC: Dict[str, float] = {
     "K": 38.96371,
     "Cl": 34.96885,  # v5.1: Tyr chlorination / 含氯杂质
     "Br": 78.91834,  # v5.1: Tyr bromination / 含溴杂质
+    "F":  18.99840,  # v5.2: TFA 共价修饰 (TFA covalent modification +CF3CO)
     "H_removed": 1.00783,  # 别名: 等价于额外 H
 }
 

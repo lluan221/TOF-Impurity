@@ -28,6 +28,8 @@ a = Analysis(
         ('data/amino_acids.csv', 'data'),
         ('data/modifications.csv', 'data'),
         ('data/unimod.db', 'data'),
+        # v5.2: Yang 2016 杂质索引 MD (帮助菜单手动打开)
+        ('docs/references/Yang2016_AppI_impurity_index.md', 'docs/references'),
     ],
     hiddenimports=['tkinter', 'tkinter.ttk', 'tkinter.filedialog',
                    'tkinter.messagebox', 'tkinter.scrolledtext'],

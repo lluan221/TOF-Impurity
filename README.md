@@ -1,9 +1,9 @@
 # TOF-Impurity
 
 > 多肽质谱杂质解析工具 (Peptide Mass Spectrometry Impurity Analyzer)
-> 作者: Liqiang · 许可证: MIT · 当前版本: v5.1.1
+> 作者: Liqiang · 许可证: MIT · 当前版本: v5.2
 
-[多肽杂质库 63 条] · [GUI + CLI 双模式] · [零第三方依赖] · [253 自动化测试]
+[多肽杂质库 69 条] · [GUI + CLI 双模式] · [零第三方依赖] · [253 自动化测试]
 
 ---
 
@@ -54,13 +54,13 @@ TOF-Impurity 是一款面向多肽合成 / 重组药物 / 质谱解析的杂质�
 ```bash
 git clone https://github.com/<user>/TOF-Impurity.git
 cd TOF-Impurity
-python TOF-Impurity-v5.1.1.py
+python TOF-Impurity-v5.2.py
 ```
 
 ### 方式 B: 预编译 exe (推荐用户)
 
-下载 [Releases](https://github.com/<user>/TOF-Impurity/releases) 页面最新 `v5.1.1-onedir.zip`,
-解压双击 `TOF-Impurity-v5.1.1-onedir.exe` 即可.
+下载 [Releases](https://github.com/<user>/TOF-Impurity/releases) 页面最新 `v5.2-onedir.zip`,
+解压双击 `TOF-Impurity-v5.2-onedir.exe` 即可.
 
 ---
 
@@ -69,7 +69,7 @@ python TOF-Impurity-v5.1.1.py
 ### GUI 模式
 
 ```bash
-python TOF-Impurity-v5.1.1.py
+python TOF-Impurity-v5.2.py
 ```
 
 打开窗口后:
@@ -119,16 +119,16 @@ TOF-Impurity/
 │   └── unimod.db             # Unimod 子集 (SQLite, ~30 修饰)
 ├── tests/                    # 21 测试模块 (253 测试)
 ├── docs/                     # 文档 (CHANGELOG / 数据层 / 自审流程 / ...)
-├── TOF-Impurity-v5.1.1.py    # 主入口脚本
-├── TOF-Impurity-v5.1.1-onedir.spec  # PyInstaller spec
-└── releases/                 # 当前打包产物 (v5.1.1-onedir/)
+├── TOF-Impurity-v5.2.py    # 主入口脚本
+├── TOF-Impurity-v5.2-onedir.spec  # PyInstaller spec
+└── releases/                 # 当前打包产物 (v5.2-onedir/)
 ```
 
 ---
 
 ## 文档
 
-- [docs/v4_5_CHANGELOG.md](docs/v4_5_CHANGELOG.md) — v4.5 ~ v5.1.1 改动历史 + 自审 bug 记录
+- [docs/v4_5_CHANGELOG.md](docs/v4_5_CHANGELOG.md) — v4.5 ~ v5.2 改动历史 + 自审 bug 记录
 - [docs/ADD_NEW_AA.md](docs/ADD_NEW_AA.md) — 如何添加新氨基酸残基
 - [docs/DATA_LAYER.md](docs/DATA_LAYER.md) — 数据层 (CSV) 架构说明
 - [docs/CODE_REVIEW_CHECKLIST.md](docs/CODE_REVIEW_CHECKLIST.md) — 自审流程 (A-F 六块)
@@ -158,8 +158,8 @@ python run_all_tests.py
 ## 打包
 
 ```bash
-python -m PyInstaller --clean TOF-Impurity-v5.1.1-onedir.spec
-cp -r dist/TOF-Impurity-v5.1.1-onedir releases/
+python -m PyInstaller --clean TOF-Impurity-v5.2-onedir.spec
+cp -r dist/TOF-Impurity-v5.2-onedir releases/
 ```
 
 打包瘦身策略 (v5.0):

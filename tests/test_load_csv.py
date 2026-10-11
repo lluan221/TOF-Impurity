@@ -30,7 +30,7 @@ def test_csv_load_replaces_inline():
     assert "csv" in data._DATA_LAYER_SOURCE
     assert len(residues.AMINO_ACID_RESIDUE) == 20
     assert len(residues.NONSTD_RESIDUE) == 19
-    assert len(modifications.ALL_MODIFICATIONS) == 63  # v5.1: +20 (缩合剂封端/二硫键副产物/氧化扩展/磷酸/糖化/烷化)
+    assert len(modifications.ALL_MODIFICATIONS) == 69  # v5.2: 63 → 69 (+二甲胺/Arg→Orn/Cys β-elim/Tyr(Me)/Bn/TFA 共价)
 
 
 def test_nterm_cterm_side_chain_loaded():
