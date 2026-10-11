@@ -733,6 +733,9 @@ class App(tk.Tk):
             f"  右键           弹出复制菜单\n"
             f"\n"
             f"输入合法 1-letter / 3-letter / 分子量 / 复杂序列.\n"
+            f"\n"
+            f"AI 辅助: Claude Code (Anthropic 编码 agent) + MiniMax-M3 (基础模型)\n"
+            f"自审流程沉淀于 docs/CODE_REVIEW_CHECKLIST.md.\n"
         )
         txt = tk.Text(win, wrap=tk.WORD, font=_FONT,
                       bg="#fafafa", relief=tk.FLAT, padx=16, pady=16)

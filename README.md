@@ -192,7 +192,10 @@ cp -r dist/TOF-Impurity-v5.2-onedir releases/
 
 化学库扩充受益于 SPPS / LC/MS 杂质研究文献与开源社区 (Unimod / Pyteomics / pyOpenMS).
 
-AI 辅助开发 (Claude Code / Anthropic) — 自审流程沉淀于 `docs/CODE_REVIEW_CHECKLIST.md`.
+AI 辅助开发:
+
+- [Claude Code](https://claude.com/claude-code) (Anthropic 编码 agent)
+- MiniMax-M3 (基础模型) — 自审流程沉淀于 `docs/CODE_REVIEW_CHECKLIST.md`.
 
 ---
 
