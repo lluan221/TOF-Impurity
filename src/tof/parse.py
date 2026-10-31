@@ -9,7 +9,8 @@ from dataclasses import dataclass
 from typing import Dict, List, Tuple
 
 from .constants import WATER_MASS
-from .modifications import N_TERM_PREFIXES, C_TERM_SUFFIXES, _SIDE_CHAIN_PROT_GROUPS
+from .modifications import (FREE_SIDE_CHAIN, N_TERM_PREFIXES, C_TERM_SUFFIXES,
+                            _SIDE_CHAIN_PROT_GROUPS)
 from .sequence import _get_full_aa_dict
 from .residues import AA_1TO3
 
@@ -104,11 +105,15 @@ def parse_complex_sequence(input_str: str) -> ComplexSequence:
             if not side_items:
                 raise ValueError(f"空侧链 (token '{tok}')")
 
-            # 分流: 保护基 (附加质量) vs 侧链残基 (参与求和)
+            # 分流: 保护基 (附加质量) / 显式无保护哨兵 / 侧链残基 (参与求和)
             res_list: List[str] = []
             prot_list: List[Tuple[str, float]] = []
             for item in side_items:
-                if item in _SIDE_CHAIN_PROT_GROUPS:
+                if item == FREE_SIDE_CHAIN:
+                    # v6.0: Free = "这个残基明确不加保护基" (质量 0).
+                    # 必须记进 side_protection, 否则 SPPS 自动保护基会把它加回来.
+                    prot_list.append((FREE_SIDE_CHAIN, 0.0))
+                elif item in _SIDE_CHAIN_PROT_GROUPS:
                     prot_list.append((item, _SIDE_CHAIN_PROT_GROUPS[item]))
                 else:
                     res_list.append(_parse_residue_token(item))

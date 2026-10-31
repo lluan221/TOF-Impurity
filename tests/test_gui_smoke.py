@@ -21,7 +21,7 @@ def test_app_can_be_instantiated_and_destroyed():
     """App 能实例化 + 不崩 + 销毁."""
     app = App()
     try:
-        assert app.title().startswith("TOF-Impurity v5.2")
+        assert app.title().startswith("TOF-Impurity v6.0")
         # Treeview 已建, 列数 = _TREE_COLS 长度
         assert len(app.tree["columns"]) >= 5
     finally:

@@ -1,4 +1,4 @@
-"""TOF-Impurity v5.2 — 多肽质谱杂质解析.
+"""TOF-Impurity v6.0 — 多肽质谱杂质解析.
 
 包结构:
     constants    — 物理常量 / 原子量
@@ -12,6 +12,7 @@
     unimod       — Unimod 全量库适配 (可选)
     importers    — CSV 批量导入 (v4.5 新增)
     report       — 报告打印 / CSV / JSON 导出 / aligned_table
+    spps         — SPPS 逐 cycle 精确分子量 (v5.3 新增)
     cli          — 交互式 main()
     gui          — Tkinter 单窗口 GUI
 """
@@ -32,9 +33,11 @@ from .residues import (
 from .modifications import (
     ALL_MODIFICATIONS,
     C_TERM_SUFFIXES,
+    FREE_SIDE_CHAIN,
     MODIFICATIONS,
     MODIFICATION_APPLIES_TO,
     N_TERM_PREFIXES,
+    _SIDE_CHAIN_PROT_APPLIES_TO,
     _SIDE_CHAIN_PROT_GROUPS,
 )
 from .data import _DATA_LAYER_SOURCE, _init_data_layer
@@ -50,6 +53,20 @@ from .parse import (
     ComplexSequence,
     parse_complex_sequence,
     print_parse_details,
+)
+from .spps import (
+    DEFAULT_SIDE_PROTECTION,
+    SppsCycle,
+    SppsParse,
+    SppsResult,
+    common_protections,
+    export_spps_csv,
+    format_sequence,
+    has_side_protection,
+    is_protection,
+    known_protections,
+    parse_spps,
+    spps_cycles,
 )
 from .peptides import PEPTIDE_DBS, get_dict_stats
 from .analyze import (
@@ -93,8 +110,9 @@ __all__ = [
     # residues
     "AA_1TO3", "AMINO_ACID_RESIDUE", "NONSTD_RESIDUE",
     # modifications
-    "ALL_MODIFICATIONS", "C_TERM_SUFFIXES", "MODIFICATIONS",
-    "MODIFICATION_APPLIES_TO", "N_TERM_PREFIXES", "_SIDE_CHAIN_PROT_GROUPS",
+    "ALL_MODIFICATIONS", "C_TERM_SUFFIXES", "FREE_SIDE_CHAIN", "MODIFICATIONS",
+    "MODIFICATION_APPLIES_TO", "N_TERM_PREFIXES", "_SIDE_CHAIN_PROT_APPLIES_TO",
+    "_SIDE_CHAIN_PROT_GROUPS",
     # data
     "_DATA_LAYER_SOURCE", "_init_data_layer",
     # sequence
@@ -102,6 +120,11 @@ __all__ = [
     "compute_neutral_mass", "predict_mz", "sequence_mass",
     # parse
     "ComplexSequence", "parse_complex_sequence", "print_parse_details",
+    # spps (SPPS 逐 cycle 精确分子量)
+    "DEFAULT_SIDE_PROTECTION", "SppsCycle", "SppsParse",
+    "SppsResult", "common_protections", "export_spps_csv", "format_sequence",
+    "has_side_protection", "is_protection", "known_protections", "parse_spps",
+    "spps_cycles",
     # peptides
     "PEPTIDE_DBS", "get_dict_stats",
     # analyze
@@ -124,4 +147,4 @@ __all__ = [
     "SessionState", "cli",
 ]
 
-__version__ = "5.2"
+__version__ = "6.0"

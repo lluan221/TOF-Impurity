@@ -20,8 +20,18 @@ except Exception:
     pass
 
 import unittest
-import pythoncom
-import win32com.client
+
+# v6.0: pywin32 / Excel 是可选环境依赖. 以前顶层 import pythoncom 失败会让
+# run_all_tests.py 静默跳过整个模块 (BUG #67); 现在显式 @skipUnless,
+# 跳过会进入 SKIP 计数并在汇总里显示.
+try:
+    import pythoncom
+    import win32com.client
+    _HAS_COM = True
+except ImportError:
+    pythoncom = None
+    win32com = None
+    _HAS_COM = False
 
 
 XLSM_PATH = os.path.join(
@@ -37,6 +47,9 @@ EXPECTED_MODULES = [
 EXPECTED_BUTTONS = ["Btn_AnalyzeSig", "Btn_Generate", "Btn_Reset"]
 
 
+@unittest.skipUnless(
+    _HAS_COM and os.path.exists(XLSM_PATH),
+    "需要 pywin32 + Excel + TOF-Peak-Analyze.xlsm (可选环境依赖)")
 class TestXlsmStructure(unittest.TestCase):
 
     @classmethod

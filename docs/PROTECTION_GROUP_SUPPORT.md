@@ -4,6 +4,16 @@
 
 > 本次增强覆盖了 SPPS（固相多肽合成）中最常用的 16 个侧链保护基 + 4 个主链末端保护基，把它们从"无支持"提升到"可解析 + 可过滤 + 可识别为修饰候选"。
 
+> **v5.4 更新 (2026-10-24)**: 数据层已从 `data/modifications.json` 迁到 `data/modifications.csv`；
+> **侧链保护基 ↔ 残基的对应关系 (applies_to) 现在是 CSV 里的真源**，
+> SPPS 页「保护基」下拉的候选直接由它生成 —— 改 CSV → 重启 → 生效, **不需要重打包**。
+> 见本文第 7.1 节「新增侧链保护基」与文末「v5.4 附: 保护基 ↔ 残基对照表」。
+>
+> **v6.0 更新 (2026-10-31)**: 新增 0 质量哨兵 token **`Free`**, 表示"该残基显式不加侧链保护基"
+> (如 `Lys(Free)`). SPPS 页把保护基下拉清空 / 选 `Free` 时写回文本的就是它, 这样自动保护基
+> 重算时不再把 Boc 之类加回来. `Free` **不是保护基**, 不在 `_SIDE_CHAIN_PROT_GROUPS` / 下拉候选表 /
+> CSV 的 `side_chain_prot` 行里, 只参与语法占位 (质量 0). 手写 `Lys(Free)` 同样有效.
+
 ---
 
 ## 1. 背景与动机
@@ -64,7 +74,9 @@
 | **Mob** | Cys | +108.0211 |
 | **Z** | Lys, His, Cys | +134.0368 |
 
-全部 16 项均在本轮加入。
+全部 16 项均在本轮加入。v5.4 起侧链保护基扩到 **20 项** (新增 `Fmoc` / `OMe` / `OEt` /
+`OBzl` / `OtBu`), 当前完整清单以 `data/modifications.csv` 的 `side_chain_prot` 行为准
+(见文末「v5.4 附: 保护基 ↔ 残基对照表」).
 
 ### 2.3 修饰候选的 `applies_to` 字段
 
@@ -127,6 +139,7 @@ H-Gly-Aib-Lys(Boc)-Asp-NH2      # 长链中段挂保护基
 | Token 类型 | 例 | 处理 |
 |---|---|---|
 | 在 `_SIDE_CHAIN_PROT_GROUPS` 中 | `Boc`, `tBu` | 视为"附加质量"，直接加到 total_mass |
+| `FREE_SIDE_CHAIN` (`Free`) | `Free` | 显式无保护基占位，质量 0；SPPS 页自动保护基不再覆盖 |
 | 在 `_get_full_aa_dict()` 中 | `AEEA`, `gGlu`, `C20` | 视为"侧链残基"，参与残基求和 |
 | 都不在 | `FooBar` | 报错 |
 
@@ -172,9 +185,11 @@ total = (main_residue_sum
 
 | 文件 | 函数 / 数据 |
 |---|---|
-| `data/modifications.json` | `categories.保护基残留` (18 项)，`n_term_prefixes` (7 项)，`c_term_suffixes` (7 项)，`side_chain_prot_groups` (16 项) |
-| `TOF-Impurity-v3.0.py` | `N_TERM_PREFIXES`、`C_TERM_SUFFIXES`、`_SIDE_CHAIN_PROT_GROUPS`、`parse_complex_sequence`、`ComplexSequence.side_protection` |
-| `tests/test_protection_groups.py` | 25 个测试（新增） |
+| `data/modifications.csv` | 保护基残留修饰、N 端前缀、C 端后缀、`side_chain_prot` 行 (20 项, 含 `applies_to`) |
+| `src/tof/modifications.py` | `N_TERM_PREFIXES`、`C_TERM_SUFFIXES`、`_SIDE_CHAIN_PROT_GROUPS`、`FREE_SIDE_CHAIN` |
+| `src/tof/parse.py` | `parse_complex_sequence`、`ComplexSequence.side_protection` |
+| `src/tof/spps.py` | `_resolve_protections` (显式优先 / `Free` 哨兵 / 占用跳过)、`format_sequence` |
+| `tests/test_protection_groups.py` | 31 个测试 |
 
 ### 5.2 `ComplexSequence` 字段扩展
 
@@ -215,6 +230,16 @@ side_protection = {0: [("Trt", 242.1096), ("StBu", 88.0354)]}
 
 ## 6. 变更记录
 
+### v6.0 (2026-10-31): 显式无保护 + 序列搬移修复
+
+| 文件 | 变更 |
+|---|---|
+| `src/tof/modifications.py` | 新增 `FREE_SIDE_CHAIN = "Free"` 哨兵 (0 Da, 不进保护基表) |
+| `src/tof/parse.py` | 括号 token 分流识别 `Free` → `side_protection[i] = [("Free", 0.0)]` |
+| `src/tof/spps.py` | `_resolve_protections` 把显式 `Free` 当"已写保护态" → 不自动套保护基; `format_sequence` 支持 `prefix` / `start` / `prot_map` (搬序列保留侧链只剥保护基) |
+| `src/tof/gui.py` | 保护基下拉清空/选 `Free` 写回文本; 编辑前按当前文本重算 + 残基身份校验; 侧链已占用不给候选 |
+| `tests/test_v6_0_features.py` | 12 个回归测试 |
+
 ### v3.0 → v3.0 + 保护基（本次）
 
 | 文件 | 变更 |
@@ -240,44 +265,45 @@ side_protection = {0: [("Trt", 242.1096), ("StBu", 88.0354)]}
 
 ## 7. 扩展指南
 
-### 7.1 新增侧链保护基
+### 7.1 新增侧链保护基 (v5.4 起: 只改 CSV, 不需重打包)
 
-修改 `data/modifications.json`：
+**唯一真源 = `data/modifications.csv` 的 `side_chain_prot` 行**, 9 列:
 
-```json
-{
-  "categories": {
-    "保护基残留": [
-      ...,
-      {"name": "新保护基 residue", "mass": 100.0, "applies_to": ["Lys"], "composition": null, "description": "..."}
-    ]
-  },
-  "side_chain_prot_groups": {
-    "新保护基": {"description": "...", "mass": 100.0}
-  }
-}
+```
+section,category,name,token,description,mass,unimod_id,applies_to,composition
 ```
 
-修改 `TOF-Impurity-v3.0.py` 内联回退默认值：
+加一行即可 (例: 苄基醚 OBzl 作为**羟基**保护):
 
-```python
-_SIDE_CHAIN_PROT_GROUPS = {
-    ...,
-    '新保护基': 100.0,
-}
-
-MODIFICATIONS = {
-    '保护基残留': {
-        ...,
-        '新保护基 residue': 100.0,
-    },
-}
-
-MODIFICATION_APPLIES_TO = {
-    ...,
-    '新保护基 residue': ['Lys'],
-}
+```csv
+side_chain_prot,,,OBzl,侧链苄酯 (-COOBzl),90.0470,,Asp;Glu;Aad;gGlu;AEEA,
 ```
+
+| 列 | 填什么 |
+|---|---|
+| `section` | 固定 `side_chain_prot` |
+| `token` | 保护基 token (序列里写 `Lys(Boc)` 的那个 Boc) |
+| `description` | 描述 (随便写, 给自己看) |
+| `mass` | 附加质量 (Da), 正数 = 加质量 |
+| `applies_to` | **它能保护哪些残基** (分号分隔) —— SPPS 页「保护基」下拉的候选就由这一列生成 |
+
+改完 **保存 → 重启程序** 即生效 (onedir 用户改 `_internal/data/modifications.csv`):
+
+- 该 token 变成已知保护基 → 序列里可以直接写 `Lys(新token)`, 质量自动算对
+- 它会出现在**列在 applies_to 里的那些残基**的下拉候选里
+- 残基侧链没有反应性官能团 (Phe/Leu/Ile/Val/Met/Ala/Gly/Pro ...) 不在任何 token 的
+  applies_to 里 → **不弹下拉**, 这是对的 (没东西可保护)
+
+SPPS 页下拉框里也可以**手输**自定义 token, 但 token 必须在保护基表里 (即 CSV 有这一行),
+否则弹「未知保护基」并列出全部可用 token. 下拉里另有 `Free` (见文首 v6.0 说明):
+选它或清空输入 = 该残基不加保护基, 文本写回 `Lys(Free)`, 自动保护基不会覆盖.
+
+> 想改某残基的**默认**保护基 (SPPS 页自动套的那个, 如 Lys→Boc)? 改
+> `src/tof/spps.py` 的 `DEFAULT_SIDE_PROTECTION` (代码, 需重打包).
+> 想改**候选列表**? 改 CSV 的 applies_to 列 (不需重打包).
+
+**旧版 (v3.0, JSON 时代) 写法 — 已不适用**: 当时要同时改 `data/modifications.json`
+和 `TOF-Impurity-v3.0.py` 的内联回退; 现在只改 CSV 一行.
 
 ### 7.2 新增主链末端
 
@@ -356,3 +382,31 @@ C-端同理（`c_term_suffixes` + `C_TERM_SUFFIXES`）。
 - `tests/test_protection_groups.py` — 25 个测试，覆盖本文所有声明
 - `data/modifications.json` — 词表实际定义
 - `TOF-Impurity-v3.0.py` — 解析器实现
+---
+
+## 11. v5.4 附: 保护基 ↔ 残基对照表 (SPPS 页下拉候选 = 本表)
+
+真源 = `data/modifications.csv` 的 `side_chain_prot` 行 `applies_to` 列. 下表是它的反查
+(按残基看候选), 供对照/检查用.
+
+| 残基 | 侧链官能团 | 下拉候选 |
+|---|---|---|
+| Lys / Orn / Dab / Dap / Hyl | 脂肪胺 ε/δ/γ/β-NH2 | Boc, Dde, ivDde, Alloc, Mmt, Mtt, Z |
+| His | 咪唑 N | Boc, Trt, Tos, Mmt, Z |
+| Trp | 吲哚 N | Boc, Trt, Pmc, Tos, Mmt |
+| Pyl | 吡咯啉亚胺 N | Boc, Tos |
+| Arg / Cit | 胍基 / 脲基 | Pbf, Pmc, Tos |
+| Cys / Pen / Sec | 巯基 / 硒醇 | Trt, StBu, Acm, Mob |
+| Ser / Thr | 羟基 | tBu, Mmt |
+| Tyr | 酚羟基 | tBu, Mmt |
+| Hyp | 羟基 | tBu |
+| Asp / Glu / Aad / gGlu | 侧链羧基 (酯) | OMe, OEt, OBzl, OtBu |
+| Asn / Gln | 侧链酰胺 | Trt |
+| AEEA | 胺 + 羧基 | Boc, OMe, OEt, OBzl, OtBu |
+| Phe / Leu / Ile / Val / Met / Ala / Gly / Pro / Aib / Nle / Nva / Phg / Sar / Bla / C20 | 无反应性官能团 | **无 (不弹下拉)** |
+
+说明:
+
+- `Trt` / `Mmt` 是多官能团保护基 (胺/巯基/咪唑/酰胺都能上), 所以会出现在多行的候选里.
+- `tBu` (羟基醚, 56.0626) 与 `OtBu` (羧基酯, 56.0626) **质量相同但不是一回事**, 别混用.
+- `Fmoc` 只作 N 端保护基, 不进侧链候选 (`applies_to` 留空), 手输 `Lys(Fmoc)` 仍可解析.

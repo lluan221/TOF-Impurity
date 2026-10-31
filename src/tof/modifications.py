@@ -200,3 +200,36 @@ _SIDE_CHAIN_PROT_GROUPS: Dict[str, float] = {
     'OBzl':  90.0470,
     'OtBu':  56.0626,
 }
+
+# 侧链"显式无保护"哨兵 token (质量 0 的语法占位, 不是保护基).
+# 不放进 _SIDE_CHAIN_PROT_GROUPS (它不是保护基, 不参与候选/质量表).
+# GUI 下拉清空或选 "Free" 时写进序列文本 (如 Lys(Free)), 让"文本是唯一真源"
+# 能表达"这个残基不加保护基"——否则重算时自动保护基会把它又加回来 (v6.0 BUG #63).
+FREE_SIDE_CHAIN: str = "Free"
+
+# 侧链保护基 → 适用残基 (哪些残基的侧链官能团能被它保护).
+# 唯一真源 = data/modifications.csv 的 side_chain_prot 行的 applies_to 列;
+# 这里是 CSV 缺失时的 inline 兜底, 两者必须一致.
+# GUI 下拉候选 = 含有该残基的 token (所以 StBu/Acm/Mob 只出现在 Cys 那几行).
+_SIDE_CHAIN_PROT_APPLIES_TO: Dict[str, Tuple[str, ...]] = {
+    'Boc':   ('Lys', 'Orn', 'Dab', 'Dap', 'Hyl', 'His', 'Trp', 'Pyl', 'AEEA'),
+    'Fmoc':  (),                                       # N 端保护基, 不作侧链候选
+    'tBu':   ('Ser', 'Thr', 'Tyr', 'Hyp'),             # 羟基 / 酚羟基
+    'Trt':   ('Cys', 'Pen', 'Sec', 'His', 'Trp', 'Asn', 'Gln'),
+    'Pbf':   ('Arg', 'Cit'),                           # 胍基 / 脲基
+    'Pmc':   ('Arg', 'Cit', 'Trp'),
+    'Tos':   ('His', 'Trp', 'Arg', 'Cit', 'Pyl'),
+    'Dde':   ('Lys', 'Orn', 'Dab', 'Dap', 'Hyl'),
+    'ivDde': ('Lys', 'Orn', 'Dab', 'Dap', 'Hyl'),
+    'Alloc': ('Lys', 'Orn', 'Dab', 'Dap', 'Hyl'),
+    'Mmt':   ('Lys', 'Orn', 'Dab', 'Dap', 'Hyl', 'His', 'Trp', 'Ser', 'Thr', 'Tyr'),
+    'Mtt':   ('Lys', 'Orn', 'Dab', 'Dap', 'Hyl'),
+    'StBu':  ('Cys', 'Pen', 'Sec'),                    # 巯基
+    'Acm':   ('Cys', 'Pen', 'Sec'),
+    'Mob':   ('Cys', 'Pen', 'Sec'),
+    'Z':     ('Lys', 'Orn', 'Dab', 'Dap', 'Hyl', 'His'),
+    'OMe':   ('Asp', 'Glu', 'Aad', 'gGlu', 'AEEA'),    # 侧链羧基甲酯
+    'OEt':   ('Asp', 'Glu', 'Aad', 'gGlu', 'AEEA'),
+    'OBzl':  ('Asp', 'Glu', 'Aad', 'gGlu', 'AEEA'),
+    'OtBu':  ('Asp', 'Glu', 'Aad', 'gGlu', 'AEEA'),
+}

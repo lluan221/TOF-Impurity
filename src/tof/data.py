@@ -10,7 +10,7 @@ import csv
 import os
 import sys
 from pathlib import Path
-from typing import Dict, Optional
+from typing import Dict, Optional, Tuple
 
 from . import constants as C
 from . import modifications as M
@@ -18,6 +18,57 @@ from . import residues as R
 
 # 公开状态: 数据层来源描述 (供测试 / 诊断)
 _DATA_LAYER_SOURCE: str = "inline"
+
+
+def _snapshot_inline_tables() -> dict:
+    """记录 import 时的 inline 表快照 (CSV 加载/失败后能完整还原)."""
+    return {
+        "aa": dict(R.AMINO_ACID_RESIDUE),
+        "nonstd": dict(R.NONSTD_RESIDUE),
+        "aa1": dict(R.AA_1TO3),
+        "mods": {cat: dict(items) for cat, items in M.MODIFICATIONS.items()},
+        "all_mods": dict(M.ALL_MODIFICATIONS),
+        "mod_applies": {k: list(v) for k, v in M.MODIFICATION_APPLIES_TO.items()},
+        "nterm": dict(M.N_TERM_PREFIXES),
+        "cterm": dict(M.C_TERM_SUFFIXES),
+        "side": dict(M._SIDE_CHAIN_PROT_GROUPS),
+        "side_applies": dict(M._SIDE_CHAIN_PROT_APPLIES_TO),
+    }
+
+
+# 在 CSV 加载之前拍快照 (模块底部 _init_data_layer 会 mutate 这些 dict)
+_INLINE_SNAPSHOT = _snapshot_inline_tables()
+
+
+def _restore_inline_tables() -> None:
+    """把数据表原地还原成 import 时的 inline 版本 (保持 from-import 引用)."""
+    snap = _INLINE_SNAPSHOT
+    R.AMINO_ACID_RESIDUE.clear()
+    R.AMINO_ACID_RESIDUE.update(snap["aa"])
+    R.NONSTD_RESIDUE.clear()
+    R.NONSTD_RESIDUE.update(snap["nonstd"])
+    R.AA_1TO3.clear()
+    R.AA_1TO3.update(snap["aa1"])
+
+    M.MODIFICATIONS.clear()
+    for cat, items in snap["mods"].items():
+        M.MODIFICATIONS[cat] = dict(items)
+    M.ALL_MODIFICATIONS.clear()
+    M.ALL_MODIFICATIONS.update(snap["all_mods"])
+    M.MODIFICATION_APPLIES_TO.clear()
+    M.MODIFICATION_APPLIES_TO.update(
+        {k: list(v) for k, v in snap["mod_applies"].items()})
+    M.N_TERM_PREFIXES.clear()
+    M.N_TERM_PREFIXES.update(snap["nterm"])
+    M.C_TERM_SUFFIXES.clear()
+    M.C_TERM_SUFFIXES.update(snap["cterm"])
+    M._SIDE_CHAIN_PROT_GROUPS.clear()
+    M._SIDE_CHAIN_PROT_GROUPS.update(snap["side"])
+    M._SIDE_CHAIN_PROT_APPLIES_TO.clear()
+    M._SIDE_CHAIN_PROT_APPLIES_TO.update(snap["side_applies"])
+
+    _AA_COMP.clear()
+    _MOD_COMP.clear()
 
 
 def _resolve_data_path(name: str) -> Optional[Path]:
@@ -71,10 +122,13 @@ def _mass_from_composition(comp: Dict[str, float]) -> float:
 
 
 def _parse_applies_to(s: str) -> list:
-    """'Met;Trp;His' → ['Met','Trp','His']; 空 → []."""
+    """'Met;Trp;His' → ['Met','Trp','His']; 空 → [].
+
+    逐项 strip: 用户手工编辑 CSV 时常在 ';' 后留空格, 不 strip 会静默匹配不上.
+    """
     if not s:
         return []
-    return [x for x in s.split(";") if x]
+    return [x.strip() for x in s.split(";") if x.strip()]
 
 
 # ------------------------------------------------------------
@@ -132,6 +186,7 @@ def _load_modifications_csv(path: Path) -> None:
     new_nterm: Dict[str, tuple] = {}
     new_cterm: Dict[str, tuple] = {}
     new_side: Dict[str, float] = {}
+    new_side_applies: Dict[str, Tuple[str, ...]] = {}
 
     with open(path, encoding="utf-8-sig", newline="") as f:
         reader = csv.reader(f)
@@ -168,6 +223,7 @@ def _load_modifications_csv(path: Path) -> None:
                 new_cterm[token] = (desc, mass)
             elif section == "side_chain_prot":
                 new_side[token] = mass
+                new_side_applies[token] = tuple(applies)
 
     # 顶层 mutate (保持 from-import 引用, 与 v3.0 兼容)
     for cat_name in list(M.MODIFICATIONS.keys()):
@@ -194,6 +250,8 @@ def _load_modifications_csv(path: Path) -> None:
 
     M._SIDE_CHAIN_PROT_GROUPS.clear()
     M._SIDE_CHAIN_PROT_GROUPS.update(new_side)
+    M._SIDE_CHAIN_PROT_APPLIES_TO.clear()
+    M._SIDE_CHAIN_PROT_APPLIES_TO.update(new_side_applies)
 
 
 # ------------------------------------------------------------
@@ -310,12 +368,16 @@ def _init_data_layer() -> None:
     global _DATA_LAYER_SOURCE
 
     if os.environ.get("TOF_DATA_FORCE_INLINE") == "1":
+        # v6.0: 运行期调用也要真正还原 inline (之前只改 source 标签,
+        # 已经加载过 CSV 的进程仍用 CSV 数据)
+        _restore_inline_tables()
         _DATA_LAYER_SOURCE = "inline (forced)"
         return
 
     aa_path = _resolve_data_path("amino_acids.csv")
     mods_path = _resolve_data_path("modifications.csv")
     if not aa_path or not mods_path:
+        _restore_inline_tables()
         _DATA_LAYER_SOURCE = "inline (CSV not found)"
         return  # 找不到 CSV, 保留 inline
 
@@ -325,6 +387,9 @@ def _init_data_layer() -> None:
     except Exception as e:
         print(f"[data] CSV load failed ({type(e).__name__}: {e}); using inline",
               file=sys.stderr)
+        # v6.0: 加载可能只完成一半 (AA 已覆盖, 修饰还没) → 整体回滚到 inline,
+        # 避免"半 CSV 半 inline"的混合状态
+        _restore_inline_tables()
         _DATA_LAYER_SOURCE = f"inline (CSV load failed: {type(e).__name__})"
         return
 

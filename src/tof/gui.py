@@ -1,4 +1,4 @@
-"""Tkinter GUI: 单窗口解析界面 (v5.2).
+"""Tkinter GUI: 单窗口解析界面 (v6.0).
 
 公开 API: ``main``.
 
@@ -36,11 +36,12 @@ import tkinter as tk
 from datetime import datetime
 from tkinter import filedialog, messagebox, ttk
 from pathlib import Path
-from typing import List, Optional, Tuple
+from typing import Dict, List, Optional, Tuple
 
 from .analyze import AnalysisResult, analyze
 from .cli import SessionState
 from .importers import batch_analyze, parse_csv
+from .modifications import FREE_SIDE_CHAIN
 from .parse import parse_complex_sequence
 from .report import (
     export_to_csv,
@@ -51,6 +52,16 @@ from .report import (
 )
 from .residues import AA_1TO3
 from .sequence import sequence_mass
+from .spps import (
+    SppsResult,
+    common_protections,
+    export_spps_csv,
+    format_sequence,
+    is_protection,
+    known_protections,
+    parse_spps,
+    spps_cycles,
+)
 
 
 # 字体 (Win10/11 显式指定 CJK, 避免 ttk 默认 fallback 出方块)
@@ -76,6 +87,35 @@ _NUMERIC_COLS = {"delta_m", "deviation"}
 # TSV 表头 (复制用)
 _TSV_HEADERS = ["匹配", "类别", "描述", "Δm (Da)", "偏差 (Da)"]
 
+# SPPS 逐 cycle 表格 (cid, 显示标题, 宽度, 锚点)
+# "prot" 列可双击下拉改保护基 (下拉优先于序列里手写的)
+_SPPS_COLS: List[Tuple[str, str, int, str]] = [
+    ("cycle", "Cycle", 55, "center"),
+    ("residue", "接上残基", 90, "center"),
+    ("prot", "保护基", 90, "center"),
+    ("seq", "累计序列 (N→C)", 230, "w"),
+    ("mass_bare", "裸肽质量 (Da)", 120, "e"),
+    ("delta_bare", "Δ 裸肽 (Da)", 110, "e"),
+    ("mass_fmoc", "带Fmoc (Da)", 120, "e"),
+    ("delta_fmoc", "Δ 带Fmoc (Da)", 115, "e"),
+    ("mass_mid", "带Fmoc+侧链 (Da)", 140, "e"),
+    ("delta_mid", "Δ 带Fmoc+侧链 (Da)", 140, "e"),
+]
+_SPPS_COL_TITLE = {cid: title for cid, title, _w, _a in _SPPS_COLS}
+_SPPS_COL_WIDTH = {cid: w for cid, _t, w, _a in _SPPS_COLS}
+_SPPS_COL_ANCHOR = {cid: a for cid, _t, _w, a in _SPPS_COLS}
+
+# 显示模式 → 可见列 (裸肽 / 带Fmoc / 带Fmoc+侧链 / 全部)
+_SPPS_MODES: Dict[str, Tuple[str, ...]] = {
+    "裸肽": ("cycle", "residue", "prot", "seq", "mass_bare", "delta_bare"),
+    "带Fmoc": ("cycle", "residue", "prot", "seq", "mass_fmoc", "delta_fmoc"),
+    "带Fmoc+侧链": ("cycle", "residue", "prot", "seq", "mass_mid", "delta_mid"),
+    "全部": ("cycle", "residue", "prot", "seq",
+             "mass_bare", "delta_bare", "mass_fmoc", "delta_fmoc",
+             "mass_mid", "delta_mid"),
+}
+_SPPS_DEFAULT_MODE = "全部"
+
 
 def _sort_key(col: str):
     """生成 _all_rows 行的排序 key. 数值列用 float, 其它用 str."""
@@ -95,7 +135,7 @@ class App(tk.Tk):
 
     def __init__(self) -> None:
         super().__init__()
-        self.title("TOF-Impurity v5.2 — 多肽质谱杂质解析")
+        self.title("TOF-Impurity v6.0 — 多肽质谱杂质解析")
         self.geometry("1280x720")
         self.minsize(1000, 540)
 
@@ -104,6 +144,11 @@ class App(tk.Tk):
         self.timestamps: List[str] = []
         self._sort_state: dict = {}  # col -> "asc"/"desc"
         self._busy: bool = False    # 防重复点「解析」造成历史里多一条幽灵记录 (BUG #50)
+
+        # SPPS 逐 cycle (第二页签)
+        self._spps_result: Optional[SppsResult] = None
+        self._spps_prot: Dict[int, str] = {}   # 表格下拉改的保护基 (残基下标 → token)
+        self._spps_src_seq: str = ""            # 生成当前结果的序列文本 (判断用户是否手改过)
 
         # v4.5: 筛选状态
         self._all_rows: List[dict] = []         # 当前解析的全部候选 (过滤源)
@@ -202,13 +247,31 @@ class App(tk.Tk):
         self.config(menu=menubar)
 
     def _build_ui(self) -> None:
-        """创建窗口组件."""
-        # 顶部标题栏
-        ttk.Label(self, text="TOF-Impurity v5.2 — 多肽质谱杂质解析",
-                  font=_FONT_TITLE).pack(side=tk.TOP, pady=(8, 4))
+        """创建窗口组件.
 
-        # 单同位素峰提示条 (浅黄, 加粗, 醒目)
-        hint_frame = ttk.Frame(self, style="Hint.TFrame", padding=(12, 8))
+        根布局用 grid (标题 / Notebook / 状态栏 三行):
+        pack 时状态栏会被 Notebook 的请求高度挤掉 (Notebook 多一层标签栏,
+        请求高度超过窗口 → 最后 pack 的 BOTTOM widget 拿到 0 高度).
+        grid 保证状态栏永远拿到自己的请求高度, Notebook 用剩余空间.
+        """
+        self.columnconfigure(0, weight=1)
+        self.rowconfigure(1, weight=1)
+
+        # 顶部标题栏
+        ttk.Label(self, text="TOF-Impurity v6.0 — 多肽质谱杂质解析",
+                  font=_FONT_TITLE).grid(row=0, column=0, sticky=tk.EW, pady=(8, 4))
+
+        # 主体: Notebook (杂质解析 / SPPS 逐 cycle)
+        nb = ttk.Notebook(self)
+        nb.grid(row=1, column=0, sticky=tk.NSEW, padx=8, pady=4)
+        self.notebook = nb
+        tab_main = ttk.Frame(nb)
+        tab_spps = ttk.Frame(nb)
+        nb.add(tab_main, text="杂质解析")
+        nb.add(tab_spps, text="SPPS 逐 cycle")
+
+        # 单同位素峰提示条 (浅黄, 加粗, 醒目) — 只对「杂质解析」页有意义
+        hint_frame = ttk.Frame(tab_main, style="Hint.TFrame", padding=(12, 8))
         hint_label = ttk.Label(hint_frame,
                   text="💡 m/z 应取该色谱峰的【单同位素峰】(同位素簇最左侧的第一个峰), "
                        "而非同位素簇中心或最大峰, 否则 Δm 会偏离整 1 Da 的倍数.",
@@ -218,22 +281,425 @@ class App(tk.Tk):
         hint_label.pack(side=tk.LEFT, fill=tk.X, expand=True)
         hint_frame.pack(side=tk.TOP, fill=tk.X, padx=8, pady=(0, 6))
 
-        # 主体: 左右分栏
-        body = ttk.Panedwindow(self, orient=tk.HORIZONTAL)
-        body.pack(fill=tk.BOTH, expand=True, padx=8, pady=4)
+        # 杂质解析: 左右分栏
+        body = ttk.Panedwindow(tab_main, orient=tk.HORIZONTAL)
+        body.pack(fill=tk.BOTH, expand=True)
 
         self._build_input_panel(body)
         self._build_result_panel(body)
+
+        # SPPS 逐 cycle
+        self._build_spps_panel(tab_spps)
 
         # 底部状态栏
         self.status_var = tk.StringVar(value="就绪。输入序列或分子量 + 实测 m/z, 点击「解析」。")
         self.status_label = ttk.Label(self, textvariable=self.status_var,
                                       style="Status.TLabel", anchor=tk.W,
                                       relief=tk.SUNKEN, padding=(8, 2))
-        self.status_label.pack(side=tk.BOTTOM, fill=tk.X)
+        self.status_label.grid(row=2, column=0, sticky=tk.EW)
 
         # 启动后焦点放到序列输入框
         self.entry_seq.focus_set()
+
+    # ============================================================
+    # SPPS 逐 cycle 页
+    # ============================================================
+
+    def _build_spps_panel(self, parent: ttk.Frame) -> None:
+        """SPPS 逐 cycle 计算页: 输入序列 → 逐 cycle 精确分子量表."""
+        frame = ttk.Frame(parent, padding=8)
+        frame.pack(fill=tk.BOTH, expand=True)
+
+        # 输入行
+        ttk.Label(frame, text="序列:").grid(row=0, column=0, sticky=tk.W)
+        self.var_spps_seq = tk.StringVar(value="H-Gly-Phe-Leu-Lys-OH")
+        self.entry_spps_seq = ttk.Entry(frame, textvariable=self.var_spps_seq, font=_FONT)
+        self.entry_spps_seq.grid(row=0, column=1, sticky=tk.EW, padx=(6, 8))
+
+        self.var_spps_auto = tk.BooleanVar(value=True)
+        ttk.Checkbutton(frame, text="自动套用侧链保护基",
+                        variable=self.var_spps_auto).grid(row=0, column=2, sticky=tk.W)
+        self.var_spps_auto.trace_add("write",
+                                     lambda *_: self._spps_recalc(quiet=True))
+
+        ttk.Label(frame, text="显示:").grid(row=0, column=3, sticky=tk.E, padx=(12, 4))
+        self.var_spps_mode = tk.StringVar(value=_SPPS_DEFAULT_MODE)
+        self.cmb_spps_mode = ttk.Combobox(frame, textvariable=self.var_spps_mode,
+                                          values=tuple(_SPPS_MODES.keys()),
+                                          state="readonly", width=12, font=_FONT)
+        self.cmb_spps_mode.grid(row=0, column=4, sticky=tk.W)
+        self.var_spps_mode.trace_add("write", lambda *_: self._spps_refresh_columns())
+
+        btn_frame = ttk.Frame(frame)
+        btn_frame.grid(row=0, column=5, sticky=tk.E, padx=(12, 0))
+        ttk.Button(btn_frame, text="计  算", command=self._spps_on_calc).pack(
+            side=tk.LEFT, padx=(0, 4))
+        ttk.Button(btn_frame, text="导出 CSV", command=self._spps_on_export).pack(
+            side=tk.LEFT, padx=(0, 4))
+        ttk.Button(btn_frame, text="填入杂质解析 →",
+                   command=self._spps_fill_to_main).pack(side=tk.LEFT)
+
+        # 说明行
+        ttk.Label(frame,
+                  text="cycle 1 = C 端残基 (SPPS 从 C 端往 N 端接)。"
+                       "裸肽 = 完全脱保护+完全裂解 (对应截短杂质峰); "
+                       "带Fmoc = 只带 N 端 Fmoc; 带Fmoc+侧链 = 偶联完未脱保护。\n"
+                       "双击「保护基」列 → 下拉改该残基的侧链保护基 (按侧链官能团给候选: "
+                       "胺/咪唑/吲哚/胍基/巯基/羟基/羧基/酰胺; 侧链无官能团的残基 "
+                       "Phe/Leu/Ile/Val/Met/Ala/Gly/Pro 等不弹下拉), "
+                       "优先于序列里手写的 (选 Free 或清空 = 显式不加保护基); "
+                       "双击其它列 → 把该 cycle 的截短序列填进「杂质解析」页 "
+                       "(保留侧链残基, 剥掉保护基)。\n"
+                       "候选表 = data/modifications.csv 的 side_chain_prot 行 applies_to 列 "
+                       "(写明该保护基能保护哪些残基); 下拉框可手输自定义 token (须在保护基表里)。",
+                  foreground="#444", justify=tk.LEFT).grid(row=1, column=0, columnspan=6,
+                                                          sticky=tk.W, pady=(6, 4))
+
+        # 结果表
+        tree_frame = ttk.Frame(frame)
+        tree_frame.grid(row=2, column=0, columnspan=6, sticky=tk.NSEW)
+        tree_frame.rowconfigure(0, weight=1)
+        tree_frame.columnconfigure(0, weight=1)
+
+        cols = _SPPS_MODES[_SPPS_DEFAULT_MODE]
+        self.spps_tree = ttk.Treeview(tree_frame, columns=cols, show="headings")
+        vsb = ttk.Scrollbar(tree_frame, orient=tk.VERTICAL, command=self.spps_tree.yview)
+        # 「全部」模式 10 列 (~1210px) 在窄窗口放不下 → 配横向滚动条
+        hsb = ttk.Scrollbar(tree_frame, orient=tk.HORIZONTAL, command=self.spps_tree.xview)
+        self.spps_tree.configure(yscrollcommand=vsb.set, xscrollcommand=hsb.set)
+        self.spps_tree.grid(row=0, column=0, sticky=tk.NSEW)
+        vsb.grid(row=0, column=1, sticky=tk.NS)
+        hsb.grid(row=1, column=0, sticky=tk.EW)
+        for cid in cols:
+            self.spps_tree.heading(cid, text=_SPPS_COL_TITLE[cid])
+            self.spps_tree.column(cid, width=_SPPS_COL_WIDTH[cid],
+                                  anchor=_SPPS_COL_ANCHOR[cid])
+        # 双击: 保护基列 → 下拉编辑; 其它列 → 填入杂质解析页
+        self.spps_tree.bind("<Double-Button-1>", self._spps_on_tree_dblclick)
+
+        frame.rowconfigure(2, weight=1)
+        frame.columnconfigure(1, weight=1)
+
+    def _spps_refresh_columns(self) -> None:
+        """显示模式变化 → 重建列 + 重填表."""
+        tree = self.spps_tree
+        items = tree.get_children()
+        if items:
+            tree.delete(*items)
+        cols = _SPPS_MODES.get(self.var_spps_mode.get(), _SPPS_MODES[_SPPS_DEFAULT_MODE])
+        tree["columns"] = cols
+        for cid in cols:
+            tree.heading(cid, text=_SPPS_COL_TITLE[cid])
+            tree.column(cid, width=_SPPS_COL_WIDTH[cid],
+                        anchor=_SPPS_COL_ANCHOR[cid])
+        self._spps_fill()
+
+    def _spps_fill(self) -> None:
+        """把当前结果填进表格."""
+        tree = self.spps_tree
+        items = tree.get_children()
+        if items:
+            tree.delete(*items)
+        res = self._spps_result
+        if res is None:
+            return
+        final_b = res.final_mass_bare
+        final_f = res.final_mass_fmoc
+        final_m = res.final_mass_intermediate
+        cols = _SPPS_MODES.get(self.var_spps_mode.get(), _SPPS_MODES[_SPPS_DEFAULT_MODE])
+        for c in res.cycles:
+            vals = []
+            for cid in cols:
+                if cid == "cycle":
+                    vals.append(c.cycle)
+                elif cid == "residue":
+                    vals.append(c.residue)
+                elif cid == "prot":
+                    vals.append("+".join(c.protections) or "-")
+                elif cid == "seq":
+                    vals.append(c.sequence)
+                elif cid == "mass_bare":
+                    vals.append(f"{c.mass_bare:.4f}")
+                elif cid == "delta_bare":
+                    vals.append(f"{c.mass_bare - final_b:+.4f}")
+                elif cid == "mass_fmoc":
+                    vals.append(f"{c.mass_fmoc:.4f}")
+                elif cid == "delta_fmoc":
+                    vals.append(f"{c.mass_fmoc - final_f:+.4f}")
+                elif cid == "mass_mid":
+                    vals.append(f"{c.mass_intermediate:.4f}")
+                elif cid == "delta_mid":
+                    vals.append(f"{c.mass_intermediate - final_m:+.4f}")
+            tree.insert("", tk.END, values=vals)
+
+    def _spps_on_calc(self) -> None:
+        """按当前输入算逐 cycle 分子量."""
+        self._spps_recalc()
+
+    def _spps_recalc(self, quiet: bool = False) -> None:
+        """按序列框文本 + 自动保护基开关重算并填表.
+
+        quiet=True 时不弹错误框 (自动开关触发时用), 只更新状态栏.
+        """
+        seq = self.var_spps_seq.get()
+        try:
+            res = spps_cycles(seq, auto_protection=bool(self.var_spps_auto.get()))
+        except (ValueError, KeyError, IndexError) as e:
+            self._spps_result = None
+            self._spps_prot = {}
+            self._spps_src_seq = ""
+            self._spps_fill()
+            if not quiet:
+                messagebox.showerror("SPPS 计算失败", f"序列无效:\n{e}\n\n输入: {seq}")
+            self.status_var.set(f"SPPS: 序列无效 — {e}")
+            return
+        self._spps_result = res
+        self._spps_prot = {}
+        self._spps_src_seq = seq
+        self._spps_refresh_columns()
+        self.status_var.set(
+            f"SPPS: {len(res.cycles)} 个 cycle | 终产物裸肽 {res.final_mass_bare:.4f} Da"
+            f" | 带Fmoc {res.final_mass_fmoc:.4f} Da"
+            f" | 带Fmoc+侧链 {res.final_mass_intermediate:.4f} Da"
+            f" | {res.n_term} / {res.c_term}")
+
+    # -------- 保护基下拉 (表格单元格内编辑) --------
+
+    def _spps_on_tree_dblclick(self, event) -> None:
+        """双击表格: 保护基列 → 下拉改保护基; 其它列 → 填入杂质解析页."""
+        tree = self.spps_tree
+        if tree.identify_region(event.x, event.y) != "cell":
+            return
+        col = tree.identify_column(event.x)
+        iid = tree.identify_row(event.y)
+        if not col or not iid:
+            return
+        cid = tree["columns"][int(col.lstrip("#")) - 1]
+        if cid == "prot":
+            self._spps_open_prot_editor(iid)
+        else:
+            self._spps_fill_to_main(iid)
+
+    def _spps_row_for_cycle(self, cycle: int) -> Optional[str]:
+        """按 cycle 号找当前表格行 (重算后 iid 会变, 不能沿用旧 iid)."""
+        for iid in self.spps_tree.get_children():
+            try:
+                if int(self.spps_tree.item(iid, "values")[0]) == cycle:
+                    return iid
+            except (ValueError, TypeError, IndexError):
+                continue
+        return None
+
+    def _spps_open_prot_editor(self, iid: str) -> None:
+        """在「保护基」单元格里弹出下拉框 (该残基常用保护基 + Free + 自定义输入).
+
+        侧链没有反应性官能团的残基 (Phe/Leu/Ile/Val/Met/Ala/Gly/Pro ...) 不弹下拉;
+        侧链已被接枝基团占用的残基 (Lys(AEEA-gGlu)) 也不再弹 (官能团已被占).
+        """
+        tree = self.spps_tree
+        res = self._spps_result
+        if res is None:
+            return
+        try:
+            cycle = int(tree.item(iid, "values")[0])
+        except (ValueError, TypeError, IndexError):
+            return
+
+        # v6.0 BUG #65: 用户改了序列文本但没点「计算」时, 表格是旧的.
+        # 先按文本重算, 再按 cycle 号找新行 —— 否则保护基会写到旧下标对应的
+        # 另一个残基上 (旧表 idx 3 = Lys, 新文本 idx 3 = Phe).
+        if self.var_spps_seq.get() != self._spps_src_seq:
+            self._spps_recalc(quiet=True)
+            if self._spps_result is None:
+                self.status_var.set("序列无效, 请先修正后再改保护基。")
+                return
+            fresh_iid = self._spps_row_for_cycle(cycle)
+            if fresh_iid is None:
+                self.status_var.set(
+                    f"当前序列没有 cycle {cycle}, 不能改保护基。")
+                return
+            iid = fresh_iid
+            res = self._spps_result
+
+        parse = res.parse
+        n = len(parse.main_chain)
+        idx = n - cycle
+        if not (0 <= idx < n):
+            return
+        aa = parse.main_chain[idx]
+
+        # v6.0 BUG #66: 侧链已被接枝基团占用 → 该官能团不空着, 不给候选
+        occupied = parse.side_chains.get(idx)
+        if occupied:
+            self.status_var.set(
+                f"{aa} 的侧链已被 {'-'.join(occupied)} 占用, 不能再加保护基。")
+            return
+
+        candidates = common_protections(aa)
+        if not candidates:
+            self.status_var.set(
+                f"{aa} 的侧链没有可保护的基团 (无反应性官能团), 不提供保护基下拉。")
+            return
+        # Free = 显式去掉保护基 (自动保护基不再覆盖)
+        values = list(candidates)
+        if FREE_SIDE_CHAIN not in values:
+            values.append(FREE_SIDE_CHAIN)
+        bbox = tree.bbox(iid, "prot")
+        if not bbox:
+            return
+        x, y, w, h = bbox
+        cb = ttk.Combobox(tree, values=values,
+                          state="normal", font=_FONT)
+        cb.place(x=x, y=y, width=w, height=h)
+        current = res.cycles[cycle - 1].protections
+        cb.set(current[0] if current else "")
+        cb.focus_set()
+        cb.selection_range(0, tk.END)
+
+        done = {"closed": False}
+
+        def finish(commit: bool) -> None:
+            if done["closed"]:
+                return
+            done["closed"] = True
+            val = cb.get().strip() if commit else None
+            try:
+                cb.destroy()
+            except tk.TclError:
+                pass
+            if val is not None:
+                self._spps_set_protection(idx, val, expected_aa=aa)
+
+        def commit_later() -> None:
+            # 点下拉列表也会失焦 → 延迟提交, 让点选先落到 Combobox 里
+            try:
+                tree.after(150, lambda: finish(True))
+            except tk.TclError:
+                finish(True)
+
+        cb.bind("<Return>", lambda e: finish(True))
+        cb.bind("<Escape>", lambda e: finish(False))
+        cb.bind("<FocusOut>", lambda e: commit_later())
+        cb.bind("<<ComboboxSelected>>", lambda e: tree.after(0, lambda: finish(True)))
+
+    def _spps_set_protection(self, idx: int, token: str,
+                             expected_aa: Optional[str] = None) -> None:
+        """把表格下拉选的保护基写回序列文本 (下拉优先于序列里手写的).
+
+        空串 = 用户要"去掉保护基" → 写 Free 哨兵 (自动保护基不再覆盖).
+        expected_aa: 下拉打开时该位置的残基; 文本若已改动且残基变了就拒绝写入.
+        """
+        if self._spps_result is None:
+            return
+        token = token.strip()
+        if not token:
+            token = FREE_SIDE_CHAIN
+        if not is_protection(token):
+            messagebox.showerror(
+                "未知保护基",
+                f"'{token}' 不是已知保护基。\n\n"
+                f"可用: {', '.join(known_protections())}\n\n"
+                f"要加新的: 在 data/modifications.csv 加一行 side_chain_prot "
+                f"(token + 质量; applies_to 列写它能保护哪些残基), 重启程序即可。")
+            return
+        seq = self.var_spps_seq.get()
+        try:
+            parse = parse_spps(seq)
+        except (ValueError, KeyError, IndexError) as e:
+            messagebox.showerror("序列无效",
+                                 f"序列无效, 改不了保护基:\n{e}\n\n输入: {seq}")
+            return
+        if not (0 <= idx < len(parse.main_chain)):
+            messagebox.showwarning("序列已改动", "序列文本改过了, 请先点「计算」刷新表格。")
+            return
+        # v6.0 BUG #65: 下标没越界不代表残基还是同一行 (长度相同的改写)
+        if expected_aa is not None and parse.main_chain[idx] != expected_aa:
+            messagebox.showwarning(
+                "序列已改动",
+                f"序列第 {idx + 1} 个残基已从 {expected_aa} 改成 "
+                f"{parse.main_chain[idx]}, 保护基没有写入。\n\n"
+                f"请先点「计算」刷新表格后再改。")
+            return
+        # 序列文本被手工改过 → 之前的选择作废 (残基位置可能已经变了)
+        prot_map = dict(self._spps_prot) if seq == self._spps_src_seq else {}
+        prot_map[idx] = token
+        self.var_spps_seq.set(format_sequence(parse, prot_map))
+        self._spps_recalc()
+
+    def _spps_fill_to_main(self, iid: Optional[str] = None) -> None:
+        """把选中 cycle 的截短序列填进「杂质解析」页的序列框 (理论侧)."""
+        tree = self.spps_tree
+        res = self._spps_result
+        if res is None:
+            messagebox.showwarning("没有数据", "请先点「计算」生成逐 cycle 分子量。")
+            return
+        if iid is None:
+            sel = tree.selection()
+            if not sel:
+                messagebox.showwarning("没有选中行", "请先在表格里选中一个 cycle。")
+                return
+            iid = sel[0]
+        values = tree.item(iid, "values")
+        if not values:
+            return
+        try:
+            cycle = int(values[0])
+        except (ValueError, TypeError, IndexError):
+            return
+
+        # v6.0 BUG #65: 文本改过但没点计算 → 表格是旧的, 先按当前文本重算
+        if self.var_spps_seq.get() != self._spps_src_seq:
+            self._spps_recalc(quiet=True)
+            if self._spps_result is None:
+                messagebox.showwarning(
+                    "序列无效", "当前序列无效, 请先修正并点「计算」。")
+                return
+            res = self._spps_result
+
+        parse = res.parse
+        n = len(parse.main_chain)
+        idx = n - cycle
+        if not (0 <= idx < n):
+            self.status_var.set(
+                f"当前序列只有 {n} 个残基, 没有 cycle {cycle}。")
+            return
+        # cycle < n = 截短片段 (N 端自由氨基); cycle = n = 完整产物 (保留原 N 端修饰)
+        # Fmoc- 是保护基 (最终会脱掉) → 填自由氨基, 否则杂质解析页会把 Fmoc 算进去
+        prefix = (parse.prefix if (cycle == n and not parse.n_is_protection)
+                  else "H-")
+        # v6.0 BUG #64: 保留侧链残基 (如 AEEA-gGlu), 只剥掉保护基
+        # (Boc/Dde/.../Free), 否则填过去的理论质量比 SPPS 裸肽列少一大截.
+        text = format_sequence(parse, {i: "" for i in range(n)},
+                               prefix=prefix, start=idx)
+        self.var_seq.set(text)
+        self.notebook.select(0)
+        mass = res.cycles[cycle - 1].mass_bare
+        self.status_var.set(
+            f"已填入 cycle {cycle} 截短序列 '{text}' (裸肽 {mass:.4f} Da) — "
+            f"请在「实测 m/z」填实测峰位, 再点「解析」")
+        self.entry_seq.focus_set()
+
+    def _spps_on_export(self) -> None:
+        """导出逐 cycle 表到 CSV."""
+        res = self._spps_result
+        if res is None:
+            messagebox.showwarning("没有数据", "请先点「计算」生成逐 cycle 分子量。")
+            return
+        path = filedialog.asksaveasfilename(
+            title="导出 SPPS 逐 cycle 表",
+            defaultextension=".csv",
+            initialfile="spps_cycles.csv",
+            filetypes=[("CSV 文件", "*.csv")],
+        )
+        if not path:
+            return
+        try:
+            export_spps_csv(res, path)
+        except OSError as e:
+            messagebox.showerror("导出失败", f"写文件失败:\n{e}")
+            self.status_var.set(f"SPPS: 导出失败 — {e}")
+            return
+        self.status_var.set(f"SPPS: 已导出 {path}")
 
     def _build_input_panel(self, parent: ttk.Panedwindow) -> None:
         """左侧输入面板."""
@@ -656,7 +1122,7 @@ class App(tk.Tk):
         n_mods = len(ALL_MODIFICATIONS)
 
         info = (
-            f"TOF-Impurity v5.2\n"
+            f"TOF-Impurity v6.0\n"
             f"多肽质谱杂质解析工具\n"
             f"\n"
             f"作者:      Liqiang\n"
@@ -665,6 +1131,26 @@ class App(tk.Tk):
             f"Tk:        {self.tk.call('info', 'patchlevel')}\n"
             f"数据源:    20 标准 + {n_non} 非标 AA, "
             f"{n_1letter} 个 1-letter 码, {n_mods} 个修饰\n"
+            f"\n"
+            f"v6.0 bug 修复:\n"
+            f"  • SPPS 保护基可清空 (写 Free 哨兵, 自动保护基不再覆盖)\n"
+            f"  • 填回杂质解析页保留侧链残基, 只剥保护基\n"
+            f"  • 文本改动后先重算, 保护基不再写到错残基\n"
+            f"  • 侧链已被占用时不再提供保护基候选\n"
+            f"  • 批量导入参数对话框按钮不再被裁\n"
+            f"  • 测试入口 import 失败计为错误, Skip 单独计数\n"
+            f"\n"
+            f"v5.4 SPPS 页增强:\n"
+            f"  • 三种质量列: 裸肽 / 带Fmoc / 带Fmoc+侧链保护基\n"
+            f"  • 表格「保护基」列可双击下拉改 (常用 + 自定义输入), 优先于序列手写\n"
+            f"  • 下拉改动实时同步回序列框\n"
+            f"  • 双击表格 / 「填入杂质解析」: 把该 cycle 截短序列送进杂质解析页\n"
+            f"\n"
+            f"v5.3 新增 SPPS 逐 cycle 精确分子量:\n"
+            f"  • 新页签「SPPS 逐 cycle」: 按合成顺序 (C→N) 逐 cycle 算精确分子量\n"
+            f"  • 两种形式: 裸肽 (脱保护截短肽) / 中间体 (含 Fmoc + 侧链保护基)\n"
+            f"  • 侧链保护基默认按 SPPS 惯例自动套, 序列里手写的优先\n"
+            f"  • 结果可导出 CSV (含 m/z 与 Δ)\n"
             f"\n"
             f"v5.2 杂质库扩充 + 参考资料:\n"
             f"  • 63 → 69 修饰 (+6): 二甲胺 / Arg→Orn / Cys β-elim / Tyr(Me) / Bn / TFA 共价\n"
@@ -747,7 +1233,7 @@ class App(tk.Tk):
 
         self.update_idletasks()
         x = self.winfo_x() + (self.winfo_width() - 560) // 2
-        y = self.winfo_y() + (self.winfo_height() - 460) // 2
+        y = self.winfo_y() + (self.winfo_height() - 540) // 2  # v6.0: 与 geometry 高度一致
         win.geometry(f"+{x}+{y}")
 
     # ============================================================
@@ -981,7 +1467,8 @@ class App(tk.Tk):
         """弹导入参数对话框. 返回 dict 或 None (取消)."""
         win = tk.Toplevel(self)
         win.title("批量导入参数")
-        win.geometry("360x260")
+        # v6.0 BUG #68: 固定 360x260 小于内容请求高度 (~355), 底部
+        # 「取消 / 开始导入」按钮被裁到屏幕外 → 改成按内容请求尺寸.
         win.transient(self)
         win.resizable(False, False)
         win.grab_set()  # 模态
@@ -1081,11 +1568,13 @@ class App(tk.Tk):
         ttk.Button(btn_frm, text="取消", command=on_cancel).grid(row=0, column=0, padx=(0, 4), sticky=tk.EW)
         ttk.Button(btn_frm, text="开始导入", command=on_ok).grid(row=0, column=1, padx=(4, 0), sticky=tk.EW)
 
-        # 居中
+        # 尺寸 = 内容请求尺寸 (宽至少 360), 再相对主窗口居中
         self.update_idletasks()
-        x = self.winfo_x() + (self.winfo_width() - 360) // 2
-        y = self.winfo_y() + (self.winfo_height() - 260) // 2
-        win.geometry(f"+{x}+{y}")
+        w = max(360, win.winfo_reqwidth())
+        h = win.winfo_reqheight()
+        x = self.winfo_x() + (self.winfo_width() - w) // 2
+        y = self.winfo_y() + (self.winfo_height() - h) // 2
+        win.geometry(f"{w}x{h}+{x}+{y}")
 
         win.wait_window()
         return result[0] if result else None

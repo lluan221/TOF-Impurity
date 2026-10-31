@@ -1,6 +1,79 @@
-# TOF-Impurity Changelog (v4.5~v5.1.1)
+# TOF-Impurity Changelog (v4.5~v6.0)
 
-> **最新版本**: v5.1.1 (2026-10-04) — UI 窗口/标签优化 + 测试基础设施修复
+> **最新版本**: v6.0 (2026-10-31) — 接管审查后的 bug 修复版 (SPPS 页 + 测试入口 + 数据层)
+
+---
+
+## v6.0 (2026-10-31) — 接管审查: 修复 v5.4 遗留 bug
+
+用户要求"修改所有 bug, 版本升到 6.0". 本版**没有新化学功能**, 全部是缺陷修复与文档同步.
+所有 bug 都先用针对性脚本复现, 修复后用 `tests/test_v6_0_features.py` 回归.
+
+### Bug 清单
+
+| # | 模块 | 描述 | 修复 |
+|---|---|---|---|
+| 63 | spps.py / gui.py | 保护基下拉"清空"无效: 写回文本后 `_resolve_protections` 又按残基自动套回默认保护基 (如 Lys → Boc), GUI 无法单独取消某残基的保护基 | 新增 0 质量哨兵 `Free` (不是保护基, 不进 `_SIDE_CHAIN_PROT_GROUPS`). 清空 / 选 Free → 文本写 `Lys(Free)`, 解析器把它记进 `side_protection`, 自动保护基不再覆盖 |
+| 64 | gui.py | 「填入杂质解析」只拼 `main_chain`, 丢掉侧链接枝残基 (`Lys(AEEA-gGlu)` → `Lys`), 填过去理论质量比 SPPS 裸肽列少 274 Da | 用 `format_sequence(..., start=idx, prefix=..., prot_map 全 "")` 统一格式化: 保留侧链残基, 剥掉保护基 (含 Free) |
+| 65 | gui.py | 表格缓存旧的 `res.parse`; 用户改了序列文本但没点「计算」时, 下拉写保护基会按旧下标写到**另一个残基**上 (旧 idx 3 = Lys, 新文本 idx 3 = Phe) | 打开下拉 / 填入前检测 `var_spps_seq != _spps_src_seq` → 先按文本重算, 再按 cycle 号找新行; setter 增加 `expected_aa` 身份校验, 残基变了拒绝写入 |
+| 66 | gui.py | 侧链已被接枝基团占用 (`Lys(AEEA-gGlu)`) 时, 自动保护基已跳过 (BUG #62), 但下拉仍给 Boc/Dde/... 候选 → 手选会算成双保护 (+100.04) | 打开下拉前检查 `parse.side_chains[idx]`, 占用则只提示"不能再加保护基", 不弹下拉 |
+| 67 | run_all_tests.py / test_xlsm_structure.py | import 失败的模块只打 `[SKIP]` 就 continue, 不计失败也不影响退出码. 本机缺 pywin32 → `test_xlsm_structure` 6 个测试被静默跳过, 汇总仍显示 292/292 | import 失败 = `[ERROR]` + 非零退出; `unittest.SkipTest` / `@skipUnless` = SKIP 单独计数并打印; `test_xlsm_structure` 改显式 `@skipUnless` (缺 pywin32 / Excel / xlsm 时跳过) |
+| 68 | gui.py | 批量导入参数对话框固定 `360x260`, 内容请求高度 ~355 → 底部「取消 / 开始导入」按钮被裁到屏幕外 | 不设固定高度: 建完控件后 `update_idletasks()` → `winfo_reqwidth/reqheight` 定尺寸, 再居中; 回归测试实测按钮底边 ≤ 窗口底边 |
+| 69 | data.py | (a) `_parse_applies_to` 不 `strip()`: CSV 里 ` Lys ; Orn ` 的残基静默匹配不上; (b) `TOF_DATA_FORCE_INLINE=1` 运行期调用只改 source 标签, 不还原已加载的 CSV 表; CSV 加载中途失败会留下"半 CSV 半 inline" | (a) 逐项 strip; (b) import 时拍 inline 快照, forced / CSV 缺失 / 加载异常时原地完整还原 |
+| 70 | gui.py | 关于对话框 `geometry(560x540)`, 居中却按 460 算 → 偏上 40px | 居中高度改 540 |
+
+### Free 哨兵语义 (BUG #63)
+
+- `Free` 是**语法哨兵**, 质量 0, **不在** `_SIDE_CHAIN_PROT_GROUPS` 里 (保护基表仍 20 项)
+- `H-Lys(Free)-OH` 与 `H-Lys-OH` 质量相同; 区别只在 SPPS: 前者显式不加侧链保护基
+- GUI 下拉候选末尾追加 `Free`; 清空输入也映射为 `Free`
+- `format_sequence(parse, {i: ""})` 仍是"剥掉保护基" (用于填入杂质解析); 要"显式无保护"写 `FREE_SIDE_CHAIN`
+
+### 其它修正
+
+- `SppsCycle.sequence` (累计序列列) 现在包含侧链残基, 与裸肽质量列对应
+- `format_sequence` 新增 `prefix` / `start` 关键字参数 (跨页面前缀覆盖 / 截短序列)
+- 文档同步: README 版本/测试数、项目文档 版本与标签 (实际是 K=/I=/M=)、PROTECTION_GROUP_SUPPORT 的 v6.0 说明
+
+### 文件改动
+
+| 文件 | 改动 |
+|---|---|
+| [src/tof/modifications.py](../src/tof/modifications.py) | 新增 `FREE_SIDE_CHAIN = "Free"` 哨兵常量 |
+| [src/tof/parse.py](../src/tof/parse.py) | `free` 侧链 token 记入 `side_protection` (质量 0) |
+| [src/tof/spps.py](../src/tof/spps.py) | `format_sequence` 加 `prefix` / `start`; 累计序列含侧链; `is_protection` / `known_protections` 认识 Free; 保护基求和用 `.get(t, 0.0)` |
+| [src/tof/gui.py](../src/tof/gui.py) | 下拉清空→Free; 打开下拉/填入前重算; `expected_aa` 校验; 占用侧链无候选; 导入对话框自适应高度; About 居中; 版本/说明文字 |
+| [src/tof/data.py](../src/tof/data.py) | `applies_to` strip; inline 快照 + 完整还原 |
+| [src/tof/__init__.py](../src/tof/__init__.py) | 导出 `FREE_SIDE_CHAIN`; 版本 6.0 |
+| [run_all_tests.py](../run_all_tests.py) | import 失败=ERROR; SKIP 单独计数; 汇总打印 skipped/errors |
+| [tests/test_xlsm_structure.py](../tests/test_xlsm_structure.py) | 顶层 `pythoncom` import 改 try/except + `@skipUnless` |
+| [tests/test_v6_0_features.py](../tests/test_v6_0_features.py) | **新增** 12 个回归测试 (Free / 侧链填入 / stale 表 / 占用侧链 / 对话框尺寸 / 数据层) |
+| [tests/test_gui_smoke.py](../tests/test_gui_smoke.py) | 标题断言 v5.4 → v6.0 |
+
+### 测试
+
+- 新增 `tests/test_v6_0_features.py`: **12/12 通过**
+- 相关模块回归: `test_spps.py` 39/39, `test_protection_groups.py` 31/31, `test_load_csv.py` 5/5,
+  `test_dict_parity.py` 8/8, `test_isotope_check.py` 5/5, `test_gui_smoke.py` 8/8, `test_public_api.py` 10/10
+- `test_xlsm_structure.py`: 本机无 pywin32 → 显式 `OK (skipped=6)` (不再是静默跳过)
+- 全量 `run_all_tests.py` 验收 (2026-10-31): **304/310 passed, 6 skipped,
+  0 module load error(s)** (19 bare-function + 4 unittest 模块, 退出码 0)
+
+### 版本 / 备份
+
+- 版本号升 v6.0: `__init__.__version__` / GUI 标题 / About / 入口 `TOF-Impurity-v6.0.py` / spec `TOF-Impurity-v6.0-onedir.spec`
+- 备份: `archive/2026-10-31-v5.4-pre-v6.0/` (源码 + 数据 + 文档 + 测试 + spec + 入口 + releases/v5.4-onedir)
+- v6.0 onedir 产物**尚未打包** (用户未要求); 需要时执行
+  `python -m PyInstaller --clean TOF-Impurity-v6.0-onedir.spec`
+
+### 教训 (沉淀到 checklist #33~#38)
+
+- 文本是唯一真源时, "清空"必须能在文本里表达 (0 质量哨兵), 否则自动规则会覆盖用户意图
+- 跨视图搬序列要逐项分类: 侧链残基保留, 保护基剥掉, 端基重新推导
+- 视图缓存 ≠ 当前真源: 写回前先按当前文本重解析, 并校验目标位置身份
+- "不能加"的规则必须覆盖所有入口 (自动路径 + 下拉候选 + 手写)
+- 测试入口的 SKIP / import error 必须可见且影响退出码
+- 固定尺寸对话框要按内容请求高度打开, 改布局后实测按钮不被裁
 
 ---
 
@@ -600,3 +673,167 @@ Unimod 单独启用 (副产物叠加关闭) → 完整保留, 不去重.
 | [src/tof/gui.py](../src/tof/gui.py) | Unimod Checkbutton 移到独立 ttk.LabelFrame; 副产物叠加标签去歧义 |
 | [tests/test_v4_9_features.py](../tests/test_v4_9_features.py) | +2 个 Unimod 去重测试 |
 
+
+---
+
+## v5.3 (2026-10-24, 已交付) — SPPS 逐 cycle 精确分子量
+
+新需求: 给定肽序列, 按 SPPS 合成顺序算出每个 cycle "全裂下来"的精确分子量.
+
+### 两种形式 (用户确认)
+
+| 形式 | 含义 | 用途 |
+|---|---|---|
+| 裸肽 (bare) | 完全脱保护 + 完全裂解后的肽 | 对应 MS 谱上的截短杂质峰 |
+| 中间体 (intermediate) | 偶联完成、尚未脱保护 (N 端 Fmoc + 各残基侧链保护基) | 真实合成中间体 |
+
+cycle 1 = C 端残基 (SPPS 从 C 端往 N 端接), cycle N = N 端残基.
+
+### 约定 (用户确认)
+
+- 侧链保护基默认按 Fmoc-SPPS 惯例自动套 (Boc/tBu/Trt/Pbf/OtBu), 序列里显式写的 (如 `Lys(Dde)`) 优先
+- C 端形式复用现有 `C_TERM_SUFFIXES` (`-OH` / `-NH2` / `-OMe` ...)
+- N 端前缀复用 `N_TERM_PREFIXES`; `Fmoc-` 视为保护基 (最终产物里脱掉), `Ac-` 等视为真实修饰 (只出现在最后一个 cycle)
+
+### 文件改动
+
+| 文件 | 改动 |
+|---|---|
+| [src/tof/spps.py](../src/tof/spps.py) | **新增**: `spps_cycles` / `SppsResult` / `SppsCycle` / `export_spps_csv` / `DEFAULT_SIDE_PROTECTION` |
+| [src/tof/gui.py](../src/tof/gui.py) | 根布局 pack → grid (3 行); 新增「SPPS 逐 cycle」页签 (输入 + 模式切换 + 表格 + CSV 导出) |
+| [src/tof/__init__.py](../src/tof/__init__.py) | 导出 spps 公共 API |
+| [tests/test_spps.py](../tests/test_spps.py) | **新增** 21 个测试 (数值 / 边界 / CSV / GUI) |
+
+### 例子 (H-Gly-Phe-Leu-Lys-OH)
+
+| cycle | 接上残基 | 裸肽 (Da) | 中间体 (Da) |
+|---|---|---|---|
+| 1 | Lys | 146.1056 | 468.2133 |
+| 2 | Leu | 259.1897 | 581.2974 |
+| 3 | Phe | 406.2581 | 728.3658 |
+| 4 | Gly | 463.2796 | 785.3873 |
+
+中间体 = 裸肽 + 侧链保护基 (Lys-Boc 100.0399) + N 端 Fmoc (222.0678).
+
+### 测试
+
+- 275/275 通过 (原 253 + 新增 22), 0 回归
+- 备份: `archive/2026-10-24-v5.2-spps/`
+- 产物: `releases/v5.3-onedir/` (24M) + `releases/v5.3-onedir.zip` (10.0M)
+- 版本号升到 v5.3 (`__init__.__version__` / GUI 标题 / About / 入口脚本 `TOF-Impurity-v5.3.py` / spec `TOF-Impurity-v5.3-onedir.spec`)
+- 打包注: 本机没装 UPX, PyInstaller 打包时会报一个 UPX 子进程的 FileNotFoundError, **不影响结果** (与 v5.2 打包表现一致)
+
+---
+
+## v5.4 (2026-10-24) — SPPS 页增强 (三种质量列 / 保护基下拉 / 一键填入)
+
+v5.3 的 SPPS 页只给两种形式 (裸肽 / 中间体), 保护基只能写在序列文本里, 且算出来的
+截短序列没法直接送进「杂质解析」页. v5.4 按用户确认的需求补齐这三块.
+
+### 三种质量形式 (表格列)
+
+| 形式 | 含义 | 用途 |
+|---|---|---|
+| 裸肽 (bare) | 完全脱保护 + 完全裂解 | 对应 MS 谱上的截短杂质峰 |
+| 带Fmoc (fmoc) | 只带 N 端 Fmoc, 侧链保护基已脱 | 对照列: 看 Fmoc 本身贡献多少 |
+| 带Fmoc+侧链 (mid) | 偶联完成、未脱保护 (Fmoc + 各侧链保护基) | 真实合成中间体 |
+
+`带Fmoc+侧链 = 带Fmoc + 侧链保护基`, 三列互相自洽.
+
+N 端为 `Ac-` 等**真实修饰**时: 末位 cycle 的「带Fmoc」列没有 Fmoc (只有 Ac);
+其余 cycle 仍是 Fmoc. `Fmoc-` 前缀是**保护基**, 裸肽列里不含它.
+
+### 保护基下拉 (表格内编辑)
+
+- 「保护基」列可**双击**弹出下拉框: 候选 = 该残基常用保护基 (Lys: Boc/Mtt/Dde/ivDde/Alloc/Mmt/Pmc/Tos/Z/StBu/Acm/Mob/Trt/Fmoc ...), 也可直接**自定义输入**
+- 自定义 token 必须在保护基表里, 否则弹错并拒绝写入
+- **表格下拉优先于序列文本**: 下拉改动会**写回序列文本** (文本是唯一真源), 例如
+  `H-Gly-Phe-Leu-Lys-OH` → `H-Gly-Phe-Leu-Lys(Dde)-OH`, 序列框实时同步
+- 序列文本被手工改过之后再动下拉 → 之前的选择作废 (残基位置可能已变), 提示先点「计算」
+
+### 保护基 ↔ 侧链官能团对应 (下拉候选按官能团给)
+
+下拉候选不再"所有残基给同一份通用清单", 而是**按侧链官能团**分.
+**唯一真源 = `data/modifications.csv` 的 `side_chain_prot` 行的 `applies_to` 列**
+(写明该保护基能保护哪些残基) —— 改 CSV → 重启即生效, **不用重打包**:
+
+```
+side_chain_prot,,,Boc,Boc 保护,100.0399,,Lys;Orn;Dab;Dap;Hyl;His;Trp;Pyl;AEEA,
+```
+
+| 官能团 | 残基 | 候选保护基 |
+|---|---|---|
+| 脂肪胺 (ε/δ/γ/β-NH2) | Lys, Orn, Dab, Dap, Hyl | Boc, Dde, ivDde, Alloc, Mmt, Mtt, Z |
+| 咪唑 N | His | Boc, Trt, Tos, Mmt, Z |
+| 吲哚 N | Trp | Boc, Trt, Pmc, Tos, Mmt |
+| 吡咯啉亚胺 N | Pyl | Boc, Tos |
+| 胍基 / 脲基 | Arg, Cit | Pbf, Pmc, Tos |
+| 巯基 / 硒醇 | Cys, Pen, Sec | Trt, StBu, Acm, Mob |
+| 羟基 / 酚羟基 | Ser, Thr, Tyr, Hyp | tBu, Mmt |
+| 侧链羧基 (酯) | Asp, Glu, Aad, gGlu | OMe, OEt, OBzl, OtBu |
+| 侧链酰胺 | Asn, Gln | Trt |
+| 氨基 + 羧基 (双功能) | AEEA | Boc, OMe, OEt, OBzl, OtBu |
+
+**没有反应性官能团的残基 (Phe, Leu, Ile, Val, Met, Ala, Gly, Pro, Aib, Nle, Nva, Phg, Sar, Bla, C20 …)
+不提供保护基下拉** —— 双击「保护基」格只给状态栏提示, 不弹框.
+
+新增保护基的方法: 在 CSV 加一行 `side_chain_prot` (token + 质量 + applies_to 残基列表),
+重启程序 —— token 立刻可解析, 并出现在它能保护的那些残基的下拉里.
+
+同时: **侧链已被接枝基团占用时不再自动加保护基** (例 `Lys(AEEA-gGlu)` 的 ε-NH2 已被占用,
+不能再套 Boc); 自动保护基默认值也补齐了非标残基 (Orn/Dab/Dap/Hyl→Boc, Pyl→Boc,
+Pen/Sec→Trt, Hyp→tBu, Aad/gGlu→OtBu, Cit→Pbf).
+
+### 一键填入杂质解析页
+
+- 双击表格任意非「保护基」列, 或点「填入杂质解析 →」按钮
+- 把该 cycle 的**截短序列**填进杂质解析页的「序列 / 分子量」框 (理论侧), 并切到第 1 页签
+- 片段 N 端 = 自由氨基 (`H-`); 末位 cycle 保留原 N 端修饰; `Fmoc-` 前缀会被换成 `H-`
+  (保护基在裸肽里已经脱掉, 照抄会让理论质量多 222.0678)
+- 「实测 m/z」留空, 由用户填实测峰位 —— 理论与实测各归各位
+
+### 文件改动
+
+| 文件 | 改动 |
+|---|---|
+| [src/tof/spps.py](../src/tof/spps.py) | `SppsCycle.mass_fmoc`; `SppsParse` / `parse_spps` / `format_sequence` (文本 ↔ 结构); `common_protections` / `has_side_protection` / `is_protection` / `known_protections` (候选来自 CSV applies_to) |
+| [src/tof/modifications.py](../src/tof/modifications.py) | `_SIDE_CHAIN_PROT_APPLIES_TO` (保护基 → 适用残基, CSV 缺失时的 inline 兜底) |
+| [src/tof/data.py](../src/tof/data.py) | CSV 加载器解析 `side_chain_prot` 行的 applies_to 列 → `_SIDE_CHAIN_PROT_APPLIES_TO` |
+| [data/modifications.csv](../data/modifications.csv) | 20 条 `side_chain_prot` 行补齐 applies_to (各保护基能保护哪些残基) |
+| [src/tof/gui.py](../src/tof/gui.py) | SPPS 页: 「保护基」列 + 单元格下拉编辑 + 三种质量列 + 「填入杂质解析」按钮 + 双击绑定; 4 种显示模式 (裸肽/带Fmoc/带Fmoc+侧链/全部) |
+| [src/tof/__init__.py](../src/tof/__init__.py) | 导出 spps 新 API; 版本号 v5.4 |
+| [tests/test_spps.py](../tests/test_spps.py) | 带Fmoc 列 / 文本↔结构往返 / 下拉写回 / 自定义保护基校验 / 一键填入 等新测试 |
+
+### 例子 (H-Gly-Phe-Leu-Lys-OH)
+
+| cycle | 接上残基 | 保护基 | 裸肽 | 带Fmoc | 带Fmoc+侧链 |
+|---|---|---|---|---|---|
+| 1 | Lys | Boc | 146.1056 | 368.1734 | 468.2133 |
+| 2 | Leu | - | 259.1897 | 481.2575 | 581.2974 |
+| 3 | Phe | - | 406.2581 | 628.3259 | 728.3658 |
+| 4 | Gly | - | 463.2796 | 685.3474 | 785.3873 |
+
+把 Lys 保护基改成 Dde (下拉) 后: 序列框变成 `H-Gly-Phe-Leu-Lys(Dde)-OH`,
+「带Fmoc+侧链」列 1 → 514.2578, 末位 → 831.4318.
+
+### 自审 bug
+
+| # | 模块 | 描述 | 修复 |
+|---|---|---|---|
+| 59 | gui.py | 一键填入时原样带上 `Fmoc-` 前缀, 杂质解析页把 `Fmoc-` 当**真实修饰** (+222.0678), 与 SPPS 裸肽列对不上 | 填入时 `Fmoc-` 换成 `H-` (保护基在裸肽里已脱掉) |
+| 61 | spps.py | 下拉候选是一份"通用清单", Phe/Leu/Val 等**无反应性官能团**的残基也弹保护基下拉 (Phe 加 Boc 毫无意义); 且胺类候选里混进了 StBu/Acm/Mob (巯基保护基) | 候选表搬到 `data/modifications.csv` 的 `side_chain_prot` 行 `applies_to` 列 (唯一真源, 改 CSV 即生效), 按残基官能团精确对应; 无官能团残基 → 不弹下拉, 只提示 |
+| 62 | spps.py | 侧链已被接枝基团占用 (`Lys(AEEA-gGlu)`) 仍自动套 Boc, 质量多算 100.04 | `_resolve_protections` 加 `side_chains` 参数, 占用即跳过自动保护基 |
+
+- **BUG #59 教训**: 跨页面搬序列时, **保护态要重新推导**, 不能照抄文本 —— 每个前缀都要问"它是保护基还是最终修饰".
+  见 [CODE_REVIEW_CHECKLIST.md](CODE_REVIEW_CHECKLIST.md) #29.
+- **BUG #61 教训**: 下拉候选不能"给一份通用清单" —— 候选必须**由残基的化学官能团推导**.
+  见 [CODE_REVIEW_CHECKLIST.md](CODE_REVIEW_CHECKLIST.md) #31.
+- **BUG #62 教训**: 自动加保护基前先问"这个官能团**是不是还空着**" —— 已被接枝基团占用就不能再保护.
+  见 [CODE_REVIEW_CHECKLIST.md](CODE_REVIEW_CHECKLIST.md) #32.
+
+### 其它
+
+- 备份: `archive/2026-10-24-v5.3-pre-v5.4/`
+- 产物: `releases/v5.4-onedir/` + `releases/v5.4-onedir.zip`
+- 版本号升到 v5.4 (入口脚本 `TOF-Impurity-v5.4.py` / spec `TOF-Impurity-v5.4-onedir.spec` / GUI 标题 / About)
+- 测试: **292/292 通过** (2026-10-25 全量重跑; 21 个测试模块 = 18 bare-function + 3 unittest; v5.4 新增 18 个, test_spps.py 共 39 个)
