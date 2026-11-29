@@ -223,7 +223,8 @@ class DialogsMixin:
             f"\n"
             f"输入合法 1-letter / 3-letter / 分子量 / 复杂序列.\n"
             f"\n"
-            f"AI 辅助: Claude Code (Anthropic 编码 agent) + MiniMax-M3 (基础模型)\n"
+            f"AI 辅助: v6.3 之后 Claude Code + DeepSeek (此前 Claude Code + MiniMax-M3)\n"
+            f"问题反馈: GitHub Issues (github.com/lluan221/TOF-Impurity)\n"
             f"自审流程沉淀于 docs/CODE_REVIEW_CHECKLIST.md.\n"
         )
         txt = tk.Text(win, wrap=tk.WORD, font=_FONT,

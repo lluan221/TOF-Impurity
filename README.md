@@ -228,13 +228,15 @@ cp -r dist/TOF-Impurity-v9.0-onedir releases/
 ## 作者与致谢
 
 **作者**: Liqiang
+**联系方式**: 请通过 [GitHub Issues](https://github.com/lluan221/TOF-Impurity/issues) 反馈
 
 化学库扩充受益于 SPPS / LC/MS 杂质研究文献与开源社区 (Unimod / Pyteomics / pyOpenMS).
 
 AI 辅助开发:
 
-- [Claude Code](https://claude.com/claude-code) (Anthropic 编码 agent)
-- MiniMax-M3 (基础模型) — 自审流程沉淀于 `docs/CODE_REVIEW_CHECKLIST.md`.
+- v5.2 – v6.3: [Claude Code](https://claude.com/claude-code) + MiniMax-M3
+- v6.3 之后 (v7.0 起): [Claude Code](https://claude.com/claude-code) + DeepSeek
+- 自审流程沉淀于 `docs/CODE_REVIEW_CHECKLIST.md`.
 
 ---
 

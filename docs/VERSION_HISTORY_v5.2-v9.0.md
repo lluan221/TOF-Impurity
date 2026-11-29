@@ -68,3 +68,14 @@ README 记录的是**结果**（做了什么），不是**动因**（为什么�
 
 > **写法要求**（沿用 `历史记录` 的粒度）：一版一行，写清「改了什么 / 为什么改 / 哪些文件被同步」。
 > 只写"做了什么"不写"为什么"，就等于把下一个 v9.1 变成另一个 v5.2。
+
+---
+
+## 四、开发工具沿革
+
+| 阶段 | 工具 |
+|---|---|
+| v5.2 – v6.3 | Claude Code (Anthropic 编码 agent) + MiniMax-M3 |
+| v6.3 之后 (v7.0 起) | Claude Code (Anthropic 编码 agent) + DeepSeek |
+
+> v6.3 之后的自审流程与测试基线见 `docs/CODE_REVIEW_CHECKLIST.md`。
