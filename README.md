@@ -45,8 +45,9 @@ python scripts/demo.py             # 30 秒命令行示例
 PYTHONPATH=src python -m tof.cli   # 交互式 CLI
 ```
 
-Windows 用户也可以从 [Releases](https://github.com/lluan221/TOF-Impurity/releases) 下载历史打包版本；
-v9.0 目前推荐源码运行（零第三方依赖，装好 Python 即可）。
+Windows x64 用户可直接下载
+[TOF-Impurity-v9.0-onedir.zip](https://github.com/lluan221/TOF-Impurity/releases/download/v9.0/TOF-Impurity-v9.0-onedir.zip)，
+解压后双击 `TOF-Impurity-v9.0-onedir.exe`。源码运行零第三方依赖，装好 Python 即可。
 
 ## English overview
 
