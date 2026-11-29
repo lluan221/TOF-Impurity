@@ -477,4 +477,4 @@ E 列的每个单元格内容: **多个候选, 每个一行 (Alt+Enter 分隔)**
 
 **手册版本**: v1.0 (2026-08-03)
 **适用**: TOF-Peak-Analyze.xlsm v3.4
-**反馈**: 在工作目录 `<repo-root>/` 找 `docs/XLSM_USER_GUIDE.md`, 跟开发维护同一份
+**反馈**: 在仓库根目录的 `docs/XLSM_USER_GUIDE.md` 中维护

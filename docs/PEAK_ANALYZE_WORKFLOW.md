@@ -31,7 +31,7 @@
 
 每个项目一个独立目录。**最简部署** (4 步):
 
-1. 新建一个文件夹, 例如 `./projects/2026-W01\`
+1. 新建一个文件夹, 例如 `./projects/2026-W01/`
 2. 把 `dist\TOF-Parse.exe` 和 `dist\TOF-Report.exe` 复制过去
 3. 在文件夹里新建 `project.ini` (用记事本, 见下)
 4. 双击 `TOF-Parse.exe` 一次 → 会自动创建空的 `peaks.xlsx` 模板

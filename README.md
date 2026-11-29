@@ -164,7 +164,6 @@ TOF-Impurity/
 - [docs/ADD_NEW_AA.md](docs/ADD_NEW_AA.md) — 如何添加新氨基酸残基
 - [docs/DATA_LAYER.md](docs/DATA_LAYER.md) — 数据层 (CSV) 架构说明
 - [docs/CODE_REVIEW_CHECKLIST.md](docs/CODE_REVIEW_CHECKLIST.md) — 自审流程 (A-F 六块)
-- [docs/历史记录.md](docs/历史记录.md) — 多仓库合并日志
 
 ---
 

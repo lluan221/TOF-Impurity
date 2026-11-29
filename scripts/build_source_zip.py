@@ -16,8 +16,8 @@ ROOT = Path(__file__).resolve().parent.parent
 
 # 根目录单文件 (说明文档 + 入口 + 遗留 Excel 工具)
 ROOT_FILES = [
-    ".gitignore", "LICENSE", "README.md", "INSTALL.txt", "项目文档",
-    "REPORT_HEALTH.md", "run_all_tests.py",
+    ".gitignore", "LICENSE", "README.md", "INSTALL.txt",
+    "run_all_tests.py",
     # 遗留 Excel 工具 (TOF-Parse / TOF-Report 链路)
     "TOF-Parse.py", "TOF-Parse.spec", "TOF-Report.py", "TOF-Report.spec",
     "peak_analyze.py", "peaks.csv", "peak_analyze_example.csv",

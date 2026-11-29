@@ -591,7 +591,7 @@
 
 - `SppsCycle.sequence` (累计序列列) 现在包含侧链残基, 与裸肽质量列对应
 - `format_sequence` 新增 `prefix` / `start` 关键字参数 (跨页面前缀覆盖 / 截短序列)
-- 文档同步: README 版本/测试数、项目文档 版本与标签 (实际是 K=/I=/M=)、PROTECTION_GROUP_SUPPORT 的 v6.0 说明
+- 文档同步: README 版本/测试数、项目文档版本与标签 (实际是 K=/I=/M=)、PROTECTION_GROUP_SUPPORT 的 v6.0 说明
 
 ### 文件改动
 
@@ -639,7 +639,7 @@
 
 ## v5.1.1 (2026-10-04) — UI 窗口/标签优化 + 测试基础设施修复
 
-> 本节在 早期副本下记录后反向合并到原仓库. 修复 v5.1 之前积累的测试断链.
+> 本节在早期副本下记录后反向合并到原仓库. 修复 v5.1 之前积累的测试断链.
 
 
 ### UI 改动 (Liqiang, 合并时同步自 v5.1.1 原始提交)
@@ -653,7 +653,7 @@
 | # | 模块 | 描述 | 修复 |
 |---|---|---|---|
 | 56 | docs/ADD_NEW_AA.md | Hyp 残基文档示例 mass 计算错误: 文档写 `113.04766`, 真实 ATOMIC 5 位算出来是 `113.0477` (差 4e-5 Da). 用户按文档抄会导致 isotope 自检警告 | 文档示例改成 `113.0477` (5 位小数, 尾数 0); CSV / inline 数值保持正确 (`113.0477` / `113.04770`) |
-| 57 | run_all_tests.py + 3 个测试模块 | `run_all_tests.py` 手写 9+2 个模块清单, **漏 9 个**: test_dict_parity / test_protection_groups / test_sequence_filtering / test_peak_analyze / test_plotting / test_tof_wrappers / test_unimod_loader / test_xlsm_e2e / test_xlsm_structure. 项目文档 声称的 "147/147 通过" 是假数字 | (1) `run_all_tests.py` 改用 `glob` 自动发现所有 `test_*.py`; (2) `test_dict_parity.py` 从加载不存在的 `TOF-Impurity-v3.0.py` 改成 `import tof` (CSV 时代); (3) `test_protection_groups.py` 同样改 import 方式 + 修正 Alloc- mass 期望 (v4.6 56.0262 → 84.0211); (4) `test_unimod_loader.py` 同样改 import 方式 + 测试场景适配 v4.8 dedup 行为 |
+| 57 | run_all_tests.py + 3 个测试模块 | `run_all_tests.py` 手写 9+2 个模块清单, **漏 9 个**: test_dict_parity / test_protection_groups / test_sequence_filtering / test_peak_analyze / test_plotting / test_tof_wrappers / test_unimod_loader / test_xlsm_e2e / test_xlsm_structure. 项目文档声称的 "147/147 通过" 是假数字 | (1) `run_all_tests.py` 改用 `glob` 自动发现所有 `test_*.py`; (2) `test_dict_parity.py` 从加载不存在的 `TOF-Impurity-v3.0.py` 改成 `import tof` (CSV 时代); (3) `test_protection_groups.py` 同样改 import 方式 + 修正 Alloc- mass 期望 (v4.6 56.0262 → 84.0211); (4) `test_unimod_loader.py` 同样改 import 方式 + 测试场景适配 v4.8 dedup 行为 |
 
 ### 文件改动 (早期副本)
 
@@ -776,7 +776,7 @@ NIST 单同位素, 5 位小数. 所有新条目经 `_mass_from_composition` 重�
 | [src/tof/gui.py](../src/tof/gui.py) | 标题/About 改 v5.0; 几何 1280x900; 加 v5.0 changelog 段 |
 | [TOF-Impurity-v5.0.py](../TOF-Impurity-v5.0.py) | 新建, v4.9.py 复制 + 更新 docstring |
 | [TOF-Impurity-v5.0-onedir.spec](../TOF-Impurity-v5.0-onedir.spec) | 新建, datas 白名单 + binaries 剔 crypto + strip + upx_exclude |
-| [项目文档](../项目文档) | spec/release 引用 v4.9 → v5.0; 窗口尺寸更新 |
+| 项目文档 | spec/release 引用 v4.9 → v5.0; 窗口尺寸更新 |
 
 ### 备份
 
