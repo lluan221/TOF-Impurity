@@ -1,5 +1,7 @@
 # TOF-Impurity
 
+> Peptide Mass Spectrometry Impurity Analyzer
+
 **给定多肽序列和实测 m/z，枚举杂质候选、按 Δm 排序，并给出可解释的归属建议。**
 
 English: Given a peptide sequence and an observed m/z, TOF-Impurity enumerates
@@ -32,9 +34,14 @@ Sodium adduct (+Na-H)                    +21.9819  修饰-盐加合物
 Formylation (CHO)                        +27.9949  修饰-保护基残留
 ```
 
-输入序列 + 实测 m/z，输出候选杂质、质量偏差和可能来源。目标是在手工解析前先拿到一个**可验证的 first pass**。
+> 读法：第一行是主峰；第二行是同一质量下的另一个候选；下面是按 |Δm| 排序的最近未匹配候选。
+
+面向多肽合成 / 工艺化学与质谱分析：输入序列 + 实测 m/z，输出候选杂质、质量偏差和可能来源。
+目标是在手工解析前先拿到一个**可验证的 first pass**。
 
 ## 快速开始
+
+`Windows / macOS / Linux` · `Python 3.12+` · `no third-party packages`
 
 ```bash
 git clone https://github.com/lluan221/TOF-Impurity.git
@@ -45,9 +52,11 @@ python scripts/demo.py             # 30 秒命令行示例
 PYTHONPATH=src python -m tof.cli   # 交互式 CLI
 ```
 
-Windows x64 用户可直接下载
+Windows x64：最新可执行包为 **v9.0** ——
 [TOF-Impurity-v9.0-onedir.zip](https://github.com/lluan221/TOF-Impurity/releases/download/v9.0/TOF-Impurity-v9.0-onedir.zip)，
-解压后双击 `TOF-Impurity-v9.0-onedir.exe`。源码运行零第三方依赖，装好 Python 即可。
+解压后双击 `TOF-Impurity-v9.0-onedir.exe`。v5.2 等历史包仍在
+[Releases](https://github.com/lluan221/TOF-Impurity/releases) 页面。
+macOS / Linux 请源码运行（零第三方依赖）。
 
 ## English overview
 
@@ -90,7 +99,7 @@ sequence + m/z
 ## 验证与限制
 
 - **验证**：31 个测试模块；golden tests 覆盖质量计算、保护基、序列解析；示例数据全部为合成或公开序列。
-- **性能**（开发机 Python 3.14，参见 `docs/benchmarks/`）：K=2/M=2 子集约 **24 ms**；批量 10 行约 **5 ms**。
+- **性能**（开发机 Python 3.14，参见 `docs/benchmarks/`）：K=2/M=2 子集约 **24 ms**；批量 10 行约 **5 ms**（纯计算，不含 Excel I/O）。
 - **限制**：需要已知序列；不做 de novo 测序；基于质量匹配，不预测保留时间；长肽候选组合多，需要按置信层/可能性过滤；结果用于缩小范围，不替代 MS/MS 验证。
 - **数据政策**：仓库内所有示例均为合成或公开序列，不含客户数据。
 
