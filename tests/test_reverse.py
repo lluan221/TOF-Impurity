@@ -125,10 +125,10 @@ def test_library_parent_matches_spps():
     assert main.form == "Fmoc" and main.delta == 0
 
 
-def test_library_ser_deletion_merges_with_fmoc_truncation():
+def test_library_lys_deletion_merges_with_fmoc_truncation():
     lib = build_library(SEQ7, 5, capped_cycles="2,4")
-    near = [e for e in lib.entries if abs(e.mass - 681.36) < 0.01]
-    assert near, "缺少 681.36 附近的条目"
+    near = [e for e in lib.entries if abs(e.mass - 640.297) < 0.01]
+    assert near, "缺少 640.297 附近的条目"
     assert any("缺失" in e.causes and
                any("脱保护不完全" in c for c in e.causes)
                for e in near), [(e.name, e.causes) for e in near]
@@ -141,19 +141,19 @@ def test_library_side_products():
         return [e for e in lib.entries if abs(e.delta - d) < 0.02]
 
     co2 = by_delta(43.98983)
-    assert co2 and "Lys4" in co2[0].sites, [(e.name, e.sites) for e in co2]
+    assert co2 and "Lys3" in co2[0].sites, [(e.name, e.sites) for e in co2]
     tbu = by_delta(56.06264)
-    assert tbu and {"Ser3", "Lys4", "Thr5"} <= set(tbu[0].sites)
+    assert tbu and {"Lys3", "Ser4", "Thr5"} <= set(tbu[0].sites)
     so3 = by_delta(79.95680)
-    assert so3 and "Arg6" in so3[0].sites
+    assert so3 and "Arg7" in so3[0].sites
     pbf = by_delta(252.08208)
-    assert pbf and "Arg6" in pbf[0].sites
+    assert pbf and "Arg7" in pbf[0].sites
 
 
 def test_library_dkp():
     lib = build_library(SEQ7, 5)
     dkp = [e for e in lib.entries
-           if e.kind == "DKP" and e.name == "DKP(Ser-Lys)"]
+           if e.kind == "DKP" and e.name == "DKP(Lys-Ser)"]
     assert dkp and abs(dkp[0].mass - 215.127) < 0.002
     assert dkp[0].form == "DKP"
 
@@ -164,14 +164,14 @@ def test_library_block_deletion():
     block = [e for e in lib.entries if e.kind == "缺失(二肽块)"]
     assert block, "没有二肽块缺失条目"
     names = [e.name for e in block]
-    assert any("-Lys, Thr" in n for n in names), names
+    assert any("-Thr, Gly" in n for n in names), names
     assert block[0].plausibility >= 70
 
 
 def test_library_capped_cycle_ac():
     lib = build_library(SEQ7, 5, capped_cycles="2")
     ac = [e for e in lib.entries if e.kind == "Ac截短"]
-    assert any(e.name.startswith("Ac-Arg-Gly") for e in ac), [e.name for e in ac]
+    assert any(e.name.startswith("Ac-Gly-Arg") for e in ac), [e.name for e in ac]
     lib0 = build_library(SEQ7, 5, capped_cycles="")
     assert not [e for e in lib0.entries if e.kind == "Ac截短"]
 
