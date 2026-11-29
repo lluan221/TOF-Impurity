@@ -19,45 +19,65 @@ MODIFICATIONS: Dict[str, Dict[str, float]] = {
     '盐加合物': {
         'Sodium adduct (+Na-H)':    21.9819,
         'Potassium adduct (+K-H)':  37.9559,
-        'Ammonium adduct (+NH4-H)': 18.0338,
+        'Ammonium adduct (+NH4-H)': 17.02656,
         'TFA adduct':               113.9929,
         'Acetate adduct':           59.0139,
         'Formate adduct':           44.9977,
         # CO₂ 中性加成: 氨基成 R-NH-COOH (氨基甲酸) 或冻干时残留 HCO₃⁻
         'Carbon dioxide adduct (+CO2)': 44.0095,
     },
+    # v6.2: 保护基质量统一按「取代基团 − 被替换的 H」由 composition 复算,
+    # 5 位小数 (与氨基酸残基表一致). 详见 docs/PROTECTION_GROUP_SUPPORT.md.
     '保护基残留': {
-        'Boc residue':       100.0399,
-        'Fmoc residue':      222.0678,
-        'tBu residue':        56.0626,
-        'Trt residue':       242.1096,
-        'Pbf residue':       252.0916,
-        'Pmc residue':       194.1055,
-        'Tos residue':       154.0191,
-        'Dde residue':       146.0844,
-        'ivDde residue':     174.1157,
-        # Alloc 系列: C₄H₅O₂ 取代 H (完整保护基, 含 -COOCH₂CH=CH₂ 中的 -CO-O-CH₂-)
-        'Alloc residue':      84.0211,
+        'Boc residue':       100.05246,
+        'Fmoc residue':      222.06812,
+        'tBu residue':        56.06264,
+        'Trt residue':       242.10962,
+        'Pbf residue':       252.08208,
+        'Pmc residue':       266.09774,
+        'Tos residue':       154.00887,
+        'Dde residue':       164.08378,
+        'ivDde residue':     206.13076,
+        # Alloc 系列: C₄H₄O₂ 净增 (完整保护基, -CO-O-CH₂-CH=CH₂)
+        'Alloc residue':      84.02114,
         # Alloc 部分脱保护: Pd(0) 仅脱 -COO-, 烯丙基残留成 N-烯丙基
-        'Allyl residue':      40.0313,
+        'Allyl residue':      40.03132,
         # Alloc 过还原: 烯丙基被 H₂ 全还原为丙基
-        'Propyl residue':     42.0470,
+        'Propyl residue':     42.04698,
         # Fmoc β-消除: 脱 CO₂ 后只留二苯并富烯骨架
         'Fmoc fluorene residue': 165.0704,
-        'Mmt residue':       246.1049,
-        'Mtt residue':       213.1154,
-        'StBu residue':       88.0354,
-        'Acm residue':        71.0371,
-        'Mob residue':       108.0211,
-        'Z (Cbz) residue':   134.0368,
+        'Mmt residue':       272.12019,
+        'Mtt residue':       256.12528,
+        'StBu residue':       88.03471,
+        'Acm residue':        71.03713,
+        'Mob residue':       120.05755,
+        'Z (Cbz) residue':   134.03680,
+        # v6.2 新增常用保护基 (质量 = 净增, 5 位小数)
+        'OMpe residue':       84.09396,
+        'OEpe residue':       98.10962,
+        'OAll residue':       40.03132,
+        'ODmab residue':     311.18864,
+        'O1Ad residue':      134.10962,
+        'Mtr residue':       212.05076,
+        'Mts residue':       182.04019,
+        'Dnp residue':       166.00144,
+        'Bzl residue':        90.04698,
+        'ClTrt residue':     276.07064,
+        'Xan residue':       180.05755,
+        'Dmb residue':       150.06812,
+        'Tmob residue':      180.07869,
+        'Mbh residue':       226.09944,
+        'Npys residue':      153.98369,
+        '2BrZ residue':      211.94731,
+        'ClZ residue':       167.99782,
         # v5.2: Tyr(OMe) 碱性脱甲基 (-CH2)
-        'Tyr(Me) demethylation (-CH2)': -14.0157,
+        'Tyr(Me) demethylation (-CH2)': -14.01566,
         # v5.2: 苄基化 (Bn-Cl + N-H/O-H/S-H → N-Bn/O-Bn/S-Bn, 净 +C7H6)
-        'Benzylation (+Bn)':  90.0470,
+        'Benzylation (+Bn)':  90.04698,
         # v5.2: TFA 共价修饰 (TFA 酰氯与 N-H/O-H 反应, 净 +CF3CO-H)
-        'TFA covalent modification (+CF3CO)': 95.9823,
-        'Ac (Acetylation)':   42.0106,
-        'Formylation (CHO)':  28.0101,
+        'TFA covalent modification (+CF3CO)': 95.98227,
+        'Ac (Acetylation)':   42.01057,
+        'Formylation (CHO)':  27.99491,
     },
     '氨基酸转化': {
         'Deamidation (Asn→Asp / Gln→Glu)': 0.9840,
@@ -80,16 +100,19 @@ MODIFICATIONS: Dict[str, Dict[str, float]] = {
         'Methylation (+CH2)':     14.0157,
         'Dimethylation (+2CH2)':  28.0313,
         'Carbamylation (+CONH2)': 43.0058,
-        'Glycation (+C2H2O)':     58.0055,
+        'Glycation (CML +C2H2O2)': 58.0055,
     },
 }
 
 # 扁平化: name -> (mass, category). 模块加载时构建.
 ALL_MODIFICATIONS: Dict[str, Tuple[float, str]] = {
-    name: (round(float(mass), 4), category)
+    name: (round(float(mass), 5), category)
     for category, items in MODIFICATIONS.items()
     for name, mass in items.items()
 }
+
+# v8.3: 可选 priority 列 (0-100) 由 data.py 从 CSV 填充; 派生条目继承 token.
+MODIFICATION_PRIORITY: Dict[str, int] = {}
 
 # 修饰适用残基: name -> [3-letter AA, ...]
 # 空列表表示非特异修饰, 任何序列都适用
@@ -132,6 +155,24 @@ MODIFICATION_APPLIES_TO: Dict[str, List[str]] = {
     'Acm residue':     ['Cys'],
     'Mob residue':     ['Cys'],
     'Z (Cbz) residue': ['Lys', 'His', 'Cys'],
+    # v6.2 新增常用保护基
+    'OMpe residue':    ['Asp', 'Glu', 'Aad', 'gGlu', 'AEEA'],
+    'OEpe residue':    ['Asp', 'Glu', 'Aad', 'gGlu', 'AEEA'],
+    'OAll residue':    ['Asp', 'Glu', 'Aad', 'gGlu', 'AEEA'],
+    'ODmab residue':   ['Asp', 'Glu', 'Aad', 'gGlu', 'AEEA'],
+    'O1Ad residue':    ['Asp', 'Glu', 'Aad', 'gGlu', 'AEEA'],
+    'Mtr residue':     ['Arg', 'Cit'],
+    'Mts residue':     ['Arg', 'Cit', 'His', 'Trp'],
+    'Dnp residue':     ['His', 'Lys', 'Tyr', 'Cys', 'Pen'],
+    'Bzl residue':     ['Ser', 'Thr', 'Tyr', 'Asp', 'Glu', 'Cys', 'Pen'],
+    'ClTrt residue':   ['Cys', 'Pen', 'His'],
+    'Xan residue':     ['Cys', 'Pen', 'His', 'Asn', 'Gln'],
+    'Dmb residue':     ['Asn', 'Gln', 'His'],
+    'Tmob residue':    ['Asn', 'Gln', 'His'],
+    'Mbh residue':     ['Asn', 'Gln'],
+    'Npys residue':    ['Cys', 'Pen'],
+    '2BrZ residue':    ['Tyr'],
+    'ClZ residue':     ['Tyr'],
     'Tyr(Me) demethylation (-CH2)':     ['Tyr'],
     'Benzylation (+Bn)':                ['Lys', 'Cys', 'Ser', 'Thr', 'Tyr'],
     'TFA covalent modification (+CF3CO)': ['Lys', 'His', 'Cys', 'Ser', 'Thr', 'Tyr'],
@@ -149,56 +190,78 @@ MODIFICATION_APPLIES_TO: Dict[str, List[str]] = {
     'Methylation (+CH2)':     [],
     'Dimethylation (+2CH2)':  [],
     'Carbamylation (+CONH2)': [],
-    'Glycation (+C2H2O)':     [],
+    'Glycation (CML +C2H2O2)': [],
 }
 
 # N-端前缀: 前缀文字 → (描述, 质量修正 Da)
 # 默认 N-端为自由氨基 (相当于 H-), 无需额外质量
 N_TERM_PREFIXES: Dict[str, Tuple[str, float]] = {
-    '':        ('自由氨基 (H-)',            0.0000),
-    'H-':      ('自由氨基 (H-)',            0.0000),
-    'Ac-':     ('N-乙酰化 (Ac)',            42.0106),
-    'Boc-':    ('N-Boc 保护',               100.0399),
-    'Fmoc-':   ('N-Fmoc 保护',              222.0678),
-    'Z-':      ('N-Cbz (苄氧羰基)',         134.0368),
-    'Alloc-':  ('N-Alloc (烯丙基氧羰基)',   84.0211),
+    '':        ('自由氨基 (H-)',            0.00000),
+    'H-':      ('自由氨基 (H-)',            0.00000),
+    # v6.1: 自由氨基的常见等价写法 (用户/文献里 NH2- 与 H2N- 都表示游离 α-氨基)
+    'NH2-':    ('自由氨基 (H-)',            0.00000),
+    'H2N-':    ('自由氨基 (H-)',            0.00000),
+    'Ac-':     ('N-乙酰化 (Ac)',            42.01057),
+    'Boc-':    ('N-Boc 保护',               100.05246),
+    'Fmoc-':   ('N-Fmoc 保护',              222.06812),
+    'Z-':      ('N-Cbz (苄氧羰基)',         134.03680),
+    'Alloc-':  ('N-Alloc (烯丙基氧羰基)',   84.02114),
 }
 
 # C-端后缀: 后缀文字 → (描述, 质量修正 Da)
 C_TERM_SUFFIXES: Dict[str, Tuple[str, float]] = {
-    '-OH':     ('自由羧酸 (-OH)',           0.0000),
-    '-NH2':    ('C-端酰胺 (-NH2)',         -0.9841),
-    '-OMe':    ('C-甲酯 (-OMe)',           14.0157),
-    '-OEt':    ('C-乙酯 (-OEt)',           28.0313),
-    '-NHCH3':  ('C-N-甲胺',                14.0157),
-    '-OBzl':   ('C-苄酯 (-OBzl)',          90.0470),
-    '-OtBu':   ('C-叔丁酯 (-OtBu)',        56.0626),
+    '-OH':     ('自由羧酸 (-OH)',           0.00000),
+    '-NH2':    ('C-端酰胺 (-NH2)',         -0.98401),
+    '-OMe':    ('C-甲酯 (-OMe)',           14.01566),
+    '-OEt':    ('C-乙酯 (-OEt)',           28.03132),
+    '-NHCH3':  ('C-N-甲胺',                13.03165),
+    '-OBzl':   ('C-苄酯 (-OBzl)',          90.04698),
+    '-OtBu':   ('C-叔丁酯 (-OtBu)',        56.06264),
 }
 
 # 侧链保护基: token → 质量 (Da)
 # 用于解析器识别 "Lys(Boc)" / "Cys(Trt)" 等语法.
 _SIDE_CHAIN_PROT_GROUPS: Dict[str, float] = {
-    'Boc':   100.0399,
-    'Fmoc':  222.0678,
-    'tBu':    56.0626,
-    'Trt':   242.1096,
-    'Pbf':   252.0916,
-    'Pmc':   194.1055,
-    'Tos':   154.0191,
-    'Dde':   146.0844,
-    'ivDde': 174.1157,
-    'Alloc':  84.0211,
-    'Mmt':   246.1049,
-    'Mtt':   213.1154,
-    'StBu':   88.0354,
-    'Acm':    71.0371,
-    'Mob':   108.0211,
-    'Z':     134.0368,
+    'Boc':   100.05246,
+    'Fmoc':  222.06812,
+    'tBu':    56.06264,
+    'Trt':   242.10962,
+    'Pbf':   252.08208,
+    'Pmc':   266.09774,
+    'Tos':   154.00887,
+    'Dde':   164.08378,
+    'ivDde': 206.13076,
+    'Alloc':  84.02114,
+    'Mmt':   272.12019,
+    'Mtt':   256.12528,
+    'StBu':   88.03471,
+    'Acm':    71.03713,
+    'Mob':   120.05755,
+    'Z':     134.03680,
     # 侧链羧基酯保护 (Glu/Asp 的 -COOH → -COOR). 命名带 O 前缀与 C_TERM_SUFFIXES 一致.
-    'OMe':   14.0157,
-    'OEt':   28.0313,
-    'OBzl':  90.0470,
-    'OtBu':  56.0626,
+    'OMe':   14.01566,
+    'OEt':   28.03132,
+    'OBzl':  90.04698,
+    'OtBu':  56.06264,
+    # v6.2 新增: Asp/Glu 位阻酯 + 正交酯
+    'OMpe':  84.09396,   # 3-methyl-3-pentyl (Mpe)
+    'OEpe':  98.10962,   # 3-ethyl-3-pentyl (Epe)
+    'OAll':  40.03132,   # allyl ester
+    'ODmab': 311.18864,  # 4-{N-[1-(4,4-dimethyl-2,6-dioxocyclohexylidene)-3-methylbutyl]amino}benzyl
+    'O1Ad':  134.10962,  # 1-adamantyl ester
+    # v6.2 新增: 常用侧链保护基
+    'Mtr':   212.05076,  # 4-methoxy-2,3,6-trimethylbenzenesulfonyl
+    'Mts':   182.04019,  # mesitylene-2-sulfonyl
+    'Dnp':   166.00144,  # 2,4-dinitrophenyl
+    'Bzl':    90.04698,  # benzyl (ether/thioether/ester)
+    'ClTrt': 276.07064,  # 2-chlorotrityl (写作 ClTrt; 2-Cl-Trt 的连字符会与 token 分隔符冲突)
+    'Xan':   180.05755,  # 9-xanthenyl
+    'Dmb':   150.06812,  # 2,4-dimethoxybenzyl
+    'Tmob':  180.07869,  # 2,4,6-trimethoxybenzyl
+    'Mbh':   226.09944,  # 4,4'-dimethoxybenzhydryl
+    'Npys':  153.98369,  # 3-nitro-2-pyridinesulfenyl
+    '2BrZ':  211.94731,  # 2-bromobenzyloxycarbonyl (写作 2BrZ)
+    'ClZ':   167.99782,  # 2-chlorobenzyloxycarbonyl
 }
 
 # 侧链"显式无保护"哨兵 token (质量 0 的语法占位, 不是保护基).
@@ -232,4 +295,94 @@ _SIDE_CHAIN_PROT_APPLIES_TO: Dict[str, Tuple[str, ...]] = {
     'OEt':   ('Asp', 'Glu', 'Aad', 'gGlu', 'AEEA'),
     'OBzl':  ('Asp', 'Glu', 'Aad', 'gGlu', 'AEEA'),
     'OtBu':  ('Asp', 'Glu', 'Aad', 'gGlu', 'AEEA'),
+    # v6.2 新增: 羧基酯
+    'OMpe':  ('Asp', 'Glu', 'Aad', 'gGlu', 'AEEA'),
+    'OEpe':  ('Asp', 'Glu', 'Aad', 'gGlu', 'AEEA'),
+    'OAll':  ('Asp', 'Glu', 'Aad', 'gGlu', 'AEEA'),
+    'ODmab': ('Asp', 'Glu', 'Aad', 'gGlu', 'AEEA'),
+    'O1Ad':  ('Asp', 'Glu', 'Aad', 'gGlu', 'AEEA'),
+    # v6.2 新增: 其他常用侧链保护基
+    'Mtr':   ('Arg', 'Cit'),
+    'Mts':   ('Arg', 'Cit', 'His', 'Trp'),
+    'Dnp':   ('His', 'Lys', 'Tyr', 'Cys', 'Pen'),
+    'Bzl':   ('Ser', 'Thr', 'Tyr', 'Asp', 'Glu', 'Cys', 'Pen'),
+    'ClTrt': ('Cys', 'Pen', 'His'),
+    'Xan':   ('Cys', 'Pen', 'His', 'Asn', 'Gln'),
+    'Dmb':   ('Asn', 'Gln', 'His'),
+    'Tmob':  ('Asn', 'Gln', 'His'),
+    'Mbh':   ('Asn', 'Gln'),
+    'Npys':  ('Cys', 'Pen'),
+    '2BrZ':  ('Tyr',),
+    'ClZ':   ('Tyr',),
 }
+
+# v6.1: 保护基"丢失"= 负质量副产物. 按用户模型, 脱保护就是减掉保护基的质量:
+# 丢 Fmoc-Lys(ivDde)- = -Lys - Fmoc - ivDde. 条目由 side_chain_prot 表自动派生,
+# 改 CSV 的 side_chain_prot 行即生效, 不需要在 CSV 里重复登记.
+PROTECTION_LOSS_CATEGORY: str = "保护基丢失"
+_PROTECTION_LOSS_SUFFIX: str = " 丢失"
+
+
+def protection_loss_name(token: str) -> str:
+    """保护基 token → 「丢失」条目名 (如 'ivDde' → 'ivDde 丢失')."""
+    return f"{token}{_PROTECTION_LOSS_SUFFIX}"
+
+
+def _install_protection_loss_entries() -> None:
+    """把 _SIDE_CHAIN_PROT_GROUPS 派生为负质量修饰 (幂等)."""
+    cat = MODIFICATIONS.setdefault(PROTECTION_LOSS_CATEGORY, {})
+    for token, mass in _SIDE_CHAIN_PROT_GROUPS.items():
+        if not token or not mass:
+            continue
+        name = protection_loss_name(token)
+        if name in ALL_MODIFICATIONS:      # CSV 自定义条目优先, 不覆盖
+            continue
+        cat[name] = round(-float(mass), 5)
+        ALL_MODIFICATIONS[name] = (cat[name], PROTECTION_LOSS_CATEGORY)
+        # 以侧链表为准 (CSV 手写值可能过时)
+        MODIFICATION_APPLIES_TO[name] = list(
+            _SIDE_CHAIN_PROT_APPLIES_TO.get(token, ()))
+        # 派生条目继承 token 的 priority; CSV 里明确写了该条目 priority 时不覆盖
+        if token in MODIFICATION_PRIORITY and name not in MODIFICATION_PRIORITY:
+            MODIFICATION_PRIORITY[name] = MODIFICATION_PRIORITY[token]
+
+
+_PROTECTION_RESIDUE_SUFFIX = " residue"
+
+# 少数正向条目的展示名与 token 不同 (历史命名, 保持向后兼容).
+_PROTECTION_RESIDUE_ALIASES: Dict[str, str] = {
+    "Z": "Z (Cbz) residue",
+}
+
+
+def protection_residue_name(token: str) -> str:
+    """保护基 token → 正向「X residue」条目名 (含历史别名)."""
+    return _PROTECTION_RESIDUE_ALIASES.get(
+        token, f"{token}{_PROTECTION_RESIDUE_SUFFIX}")
+
+
+def _install_protection_residue_entries() -> None:
+    """统一保护基 ↔ 残基映射 (幂等).
+
+    唯一真源 = ``_SIDE_CHAIN_PROT_APPLIES_TO`` (CSV side_chain_prot 行).
+    1. 为每个 side_chain_prot token 补齐正向「X residue」候选;
+    2. 把所有「X residue」/「X 丢失」的 applies_to 覆盖成侧链表的值.
+
+    这样 SPPS 下拉候选和杂质解析候选不会再因为两份手写 applies_to 而分叉.
+    """
+    cat = MODIFICATIONS.setdefault("保护基残留", {})
+    for token, mass in _SIDE_CHAIN_PROT_GROUPS.items():
+        if not token or not mass:
+            continue
+        name = protection_residue_name(token)
+        applies = list(_SIDE_CHAIN_PROT_APPLIES_TO.get(token, ()))
+        if name not in ALL_MODIFICATIONS:
+            cat[name] = round(float(mass), 5)
+            ALL_MODIFICATIONS[name] = (cat[name], "保护基残留")
+        MODIFICATION_APPLIES_TO[name] = applies
+        if token in MODIFICATION_PRIORITY and name not in MODIFICATION_PRIORITY:
+            MODIFICATION_PRIORITY[name] = MODIFICATION_PRIORITY[token]
+
+
+_install_protection_loss_entries()
+_install_protection_residue_entries()

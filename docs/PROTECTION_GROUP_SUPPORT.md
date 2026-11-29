@@ -13,6 +13,19 @@
 > (如 `Lys(Free)`). SPPS 页把保护基下拉清空 / 选 `Free` 时写回文本的就是它, 这样自动保护基
 > 重算时不再把 Boc 之类加回来. `Free` **不是保护基**, 不在 `_SIDE_CHAIN_PROT_GROUPS` / 下拉候选表 /
 > CSV 的 `side_chain_prot` 行里, 只参与语法占位 (质量 0). 手写 `Lys(Free)` 同样有效.
+>
+> **v6.2 更新 (2026-11-12)**: 全部保护基质量改为**分子式推算的 5 位小数** (与氨基酸残基同精度),
+> 修正 9 个错值 (Pmc / Mtt / Mmt / Mob / Boc / Pbf / Tos / Fmoc / StBu, 详见第 6 节),
+> 并新增 17 个常用保护基, 侧链 token 共 **37 项**. 质量约定统一为
+> **净保护质量 = 取代基分子式 − 被替换的 H**.
+>
+> **v7.0 更新 (2026-11-18)**: `side_chain_prot.applies_to` 成为**唯一真源**.
+> 加载后统一覆盖 `X residue` (正向残留) 和 `X 丢失` (负质量) 的 applies_to;
+> 缺失的正向条目 (OMe / OEt / OBzl / OtBu) 自动补齐; Z 沿用历史名 `Z (Cbz) residue`
+> (129 → 133).
+> 杂质解析现在按**序列实际保护态**过滤: 无保护基序列不出任何「X 丢失」,
+> `Lys(ivDde)` 只出 ivDde 相关候选, `Cys(Trt)` 不会再冒出 Acm/StBu 丢失.
+> 无序列 (只输入分子量) 时保持原来的盲搜行为.
 
 ---
 
@@ -32,69 +45,114 @@
 
 ---
 
-## 2. 词表（16 项侧链 + 4 项主链末端）
+## 2. 词表（37 项侧链 + 主链末端）
+
+质量约定: **净质量 = 取代基分子式 − 被替换的 H** (例如 Trt 取代基 C19H15 → 净 C19H14 = 242.10962)。
+原子量用 `src/tof/constants.py` 的 `ATOMIC` (单同位素)。
 
 ### 2.1 主链末端（前缀/后缀）
 
 | 位置 | Token | 描述 | 质量 (Da) |
 |---|---|---|---|
-| N-端 | `Ac-` | 乙酰化 | +42.0106 |
-| N-端 | `Boc-` | Boc 保护 | +100.0399 |
-| N-端 | `Fmoc-` | Fmoc 保护 | +222.0678 |
-| **N-端** | **`Z-`** | **Cbz (苄氧羰基)** | **+134.0368** |
-| **N-端** | **`Alloc-`** | **烯丙基氧羰基** | **+56.0262** |
-| C-端 | `-OH` | 自由羧酸 | 0.0000 |
-| C-端 | `-NH2` | 酰胺 | −0.9841 |
-| C-端 | `-OMe` | 甲酯 | +14.0157 |
-| C-端 | `-OEt` | 乙酯 | +28.0313 |
-| C-端 | `-NHCH3` | N-甲胺 | +14.0157 |
-| **C-端** | **`-OBzl`** | **苄酯** | **+90.0470** |
-| **C-端** | **`-OtBu`** | **叔丁酯** | **+56.0626** |
+| N-端 | `Ac-` | 乙酰化 | +42.01057 |
+| N-端 | `Boc-` | Boc 保护 | +100.05246 |
+| N-端 | `Fmoc-` | Fmoc 保护 | +222.06812 |
+| N-端 | `Z-` | Cbz (苄氧羰基) | +134.03680 |
+| N-端 | `Alloc-` | 烯丙基氧羰基 | +84.02114 |
+| N-端 | `NH2-` / `H2N-` | 自由氨基 (同 `H-`) | 0.00000 |
+| C-端 | `-OH` | 自由羧酸 | 0.00000 |
+| C-端 | `-NH2` | 酰胺 | −0.98401 |
+| C-端 | `-OMe` | 甲酯 | +14.01566 |
+| C-端 | `-OEt` | 乙酯 | +28.03132 |
+| C-端 | `-NHCH3` | N-甲胺 | +13.03165 |
+| C-端 | `-OBzl` | 苄酯 | +90.04698 |
+| C-端 | `-OtBu` | 叔丁酯 | +56.06264 |
 
-粗体为本轮新增。
+### 2.2 侧链保护基 (37 项)
 
-### 2.2 侧链保护基
+| Token | 典型挂载位 | 质量 (Da) | 备注 |
+|---|---|---|---|
+| Boc | Lys, His, Trp, Cys, Ser, Thr, Tyr, Asp, Glu | +100.05246 | |
+| Fmoc | (N 端用; 侧链可手写) | +222.06812 | |
+| tBu | Ser, Thr, Tyr, Asp, Glu, Cys | +56.06264 | 羟基醚 |
+| Trt | Cys, His, Asn, Gln, Trp | +242.10962 | |
+| Pbf | Arg | +252.08208 | |
+| Pmc | Arg | +266.09774 | |
+| Tos | Arg, His, Trp | +154.00887 | |
+| Dde | Lys, Orn, Dab, Dap, Hyl | +164.08378 | |
+| ivDde | 同上 | +206.13076 | |
+| Alloc | 同上 | +84.02114 | |
+| Mmt | Cys, Lys, His, Ser, Thr, Tyr | +272.12019 | |
+| Mtt | Cys, Lys, His, Ser, Thr, Tyr | +256.12528 | |
+| StBu | Cys, Pen, Sec | +88.03471 | S-叔丁硫基 |
+| Acm | Cys, Pen, Sec | +71.03713 | |
+| Mob | Cys, Pen, Sec | +120.05755 | |
+| Z | Lys, Orn, Dab, Dap, Hyl, His, Cys | +134.03680 | |
+| OMe | Asp, Glu, Aad, gGlu, AEEA | +14.01566 | 羧基甲酯 |
+| OEt | 同上 | +28.03132 | 羧基乙酯 |
+| OBzl | 同上 | +90.04698 | 羧基苄酯 |
+| OtBu | 同上 | +56.06264 | 羧基叔丁酯 |
+| **OMpe** | 同上 | **+84.09396** | 3-甲基-3-戊基 (叔丁基的两个甲基换乙基, 即 "Mpe") |
+| **OEpe** | 同上 | **+98.10962** | 3-乙基-3-戊基 |
+| **OAll** | 同上 | **+40.03132** | 烯丙酯 |
+| **ODmab** | 同上 | **+311.18864** | Dmab 酯 (ivDde 型光/肼敏感) |
+| **O1Ad** | 同上 | **+134.10962** | 1-金刚烷酯 |
+| **Mtr** | Arg, Cit | **+212.05076** | 4-甲氧基-2,3,6-三甲基苯磺酰基 |
+| **Mts** | Arg, Cit, His, Trp | **+182.04019** | 均三甲苯磺酰基 |
+| **Dnp** | His, Lys, Tyr, Cys, Pen | **+166.00144** | 2,4-二硝基苯基 |
+| **Bzl** | Ser, Thr, Tyr, Asp, Glu, Cys, Pen | **+90.04698** | 苄基 (与 OBzl 同质量, 但用于醚/酯) |
+| **ClTrt** | Cys, Pen, His | **+276.07064** | 2-氯三苯甲基 (token 无连字符) |
+| **Xan** | Cys, Pen, His, Asn, Gln | **+180.05755** | 9-呫吨基 |
+| **Dmb** | Asn, Gln, His | **+150.06812** | 2,4-二甲氧基苄基 |
+| **Tmob** | Asn, Gln, His | **+180.07869** | 2,4,6-三甲氧基苄基 |
+| **Mbh** | Asn, Gln | **+226.09944** | 4,4'-二甲氧基二苯甲基 |
+| **Npys** | Cys, Pen | **+153.98369** | 3-硝基-2-吡啶亚磺酰基 |
+| **2BrZ** | Tyr | **+211.94731** | 2-溴苄氧羰基 (token 无连字符) |
+| **ClZ** | Tyr | **+167.99782** | 2-氯苄氧羰基 |
 
-| Token | 典型挂载位 | 质量 (Da) |
-|---|---|---|
-| **Boc** | Lys, His, Trp, Cys, Ser, Thr, Tyr, Asp, Glu | +100.0399 |
-| **Fmoc** | Lys, His, Cys | +222.0678 |
-| **tBu** | Ser, Thr, Tyr, Asp, Glu, Cys | +56.0626 |
-| **Trt** | Cys, His, Asn, Gln | +242.1096 |
-| **Pbf** | Arg | +252.0916 |
-| **Pmc** | Arg | +194.1055 |
-| **Tos** | Arg, His | +154.0191 |
-| **Dde** | Lys | +146.0844 |
-| **ivDde** | Lys | +174.1157 |
-| **Alloc** | Lys | +56.0262 |
-| **Mmt** | Cys, Lys, His | +246.1049 |
-| **Mtt** | Cys, Lys, His | +213.1154 |
-| **StBu** | Cys | +88.0354 |
-| **Acm** | Cys | +71.0371 |
-| **Mob** | Cys | +108.0211 |
-| **Z** | Lys, His, Cys | +134.0368 |
-
-全部 16 项均在本轮加入。v5.4 起侧链保护基扩到 **20 项** (新增 `Fmoc` / `OMe` / `OEt` /
-`OBzl` / `OtBu`), 当前完整清单以 `data/modifications.csv` 的 `side_chain_prot` 行为准
-(见文末「v5.4 附: 保护基 ↔ 残基对照表」).
+> **token 不能含 `-`**: 括号内的 `-` 是多项分隔符, 保护基与侧链残基、多个保护基都靠它拆分.
+> 因此 2-氯三苯甲基写作 `ClTrt` (不是 `2-Cl-Trt`), 2-溴苄氧羰基写作 `2BrZ` (不是 `2-BrZ`).
+>
+> **v6.1**: 每个 `side_chain_prot` 条目会**自动派生**一个负质量的「X 丢失」
+> 修饰 (类别 `保护基丢失`, 例如 `Fmoc 丢失 = -222.06812`、`ivDde 丢失 = -206.13076`),
+> 由 `src/tof/modifications.py` 的 `_install_protection_loss_entries()` 生成.
+> **不需要在 `data/modifications.csv` 里手写这些行** — 加/改保护基只改 `side_chain_prot`.
+> 序列文本里实际挂着的保护基会随被丢残基一起计入候选, 例如
+> `Fmoc-Lys(ivDde)-…` 丢失首残基 → `-Lys -Fmoc -ivDde`（组合展示统一用符号: `-X` = 丢失 X）.
 
 ### 2.3 修饰候选的 `applies_to` 字段
 
-每种保护基在 `data/modifications.json` 的 `categories.保护基残留` 类别里登记为修饰候选，质量与上表一致。`applies_to` 是该保护基可挂载的 AA 列表，用于序列过滤：
+v7.0 起，正向 `X residue` 候选由 `side_chain_prot` 行**自动派生**（质量相同）；
+`applies_to` 就是该行的侧链适用残基列表，也是序列过滤的唯一依据：
 
 | 修饰候选 | applies_to |
 |---|---|
-| Boc residue | Lys, His, Trp, Cys, Ser, Thr, Tyr, Asp, Glu |
-| Fmoc residue | Lys, His, Cys |
-| tBu residue | Ser, Thr, Tyr, Asp, Glu, Cys |
-| Trt residue | Cys, His, Asn, Gln |
-| Pbf/Pmc residue | Arg |
-| Tos residue | Arg, His |
-| Dde/ivDde/Alloc residue | Lys |
-| Mmt/Mtt residue | Cys, Lys, His |
-| StBu/Acm/Mob residue | Cys |
-| Z (Cbz) residue | Lys, His, Cys |
+| Boc residue | Lys, Orn, Dab, Dap, Hyl, His, Trp, Pyl, AEEA |
+| Fmoc residue | (空) — N 端保护基; 杂质解析里只在 N 端自由时出现 |
+| tBu residue | Ser, Thr, Tyr, Hyp |
+| Trt residue | Cys, Pen, Sec, His, Trp, Asn, Gln |
+| Pbf residue | Arg, Cit |
+| Pmc residue | Arg, Cit, Trp |
+| Tos residue | His, Trp, Arg, Cit, Pyl |
+| Dde / ivDde / Alloc residue | Lys, Orn, Dab, Dap, Hyl |
+| Mmt residue | Lys, Orn, Dab, Dap, Hyl, His, Trp, Ser, Thr, Tyr |
+| Mtt residue | Lys, Orn, Dab, Dap, Hyl |
+| StBu / Acm / Mob residue | Cys, Pen, Sec |
+| Z (Cbz) residue | Lys, Orn, Dab, Dap, Hyl, His |
+| OMe / OEt / OBzl / OtBu / OMpe / OEpe / OAll / ODmab / O1Ad residue | Asp, Glu, Aad, gGlu, AEEA |
+| Mtr residue | Arg, Cit |
+| Mts residue | Arg, Cit, His, Trp |
+| Dnp residue | His, Lys, Tyr, Cys, Pen |
+| Bzl residue | Ser, Thr, Tyr, Asp, Glu, Cys, Pen |
+| ClTrt residue | Cys, Pen, His |
+| Xan residue | Cys, Pen, His, Asn, Gln |
+| Dmb / Tmob residue | Asn, Gln, His |
+| Mbh residue | Asn, Gln |
+| Npys residue | Cys, Pen |
+| 2BrZ / ClZ residue | Tyr |
 | Ac (Acetylation) / Formylation | (空) — 非特异 |
+
+(完整清单以 CSV 的 `side_chain_prot.applies_to` 列为准, 本节只是派生结果的摘要。)
 
 序列过滤规则（`_modification_allowed`）：
 
@@ -164,18 +222,20 @@ total = (main_residue_sum
 
 | 输入 | 计算 | 总质量 (Da) |
 |---|---|---|
-| `H-Lys(Boc)-OH` | Lys 128.0950 + Boc 100.0399 + H2O 18.0106 + 0 + 0 | **246.1455** |
-| `H-Tyr(tBu)-OH` | Tyr 163.0633 + tBu 56.0626 + H2O 18.0106 + 0 + 0 | **237.1365** |
-| `H-Cys(Trt-StBu)-OH` | Cys 103.0091 + Trt 242.1096 + StBu 88.0354 + H2O 18.0106 | **451.1647** |
-| `H-Lys(AEEA-Boc)-OH` | Lys 128.0950 + AEEA 145.0739 + Boc 100.0399 + H2O 18.0106 | **391.2194** |
-| `Z-Ala-Trp-Leu-Gly-OtBu` | 残基和 427.2130 + H2O 18.0106 + Z 134.0368 + OtBu 56.0626 | **635.3230** |
+| `H-Lys(Boc)-OH` | Lys 128.0950 + Boc 100.05246 + H2O 18.0106 + 0 + 0 | **246.1581** |
+| `H-Tyr(tBu)-OH` | Tyr 163.0633 + tBu 56.06264 + H2O 18.0106 + 0 + 0 | **237.1366** |
+| `H-Cys(Trt-StBu)-OH` | Cys 103.0091 + Trt 242.10962 + StBu 88.03471 + H2O 18.0106 | **451.1641** |
+| `H-Lys(AEEA-Boc)-OH` | Lys 128.0950 + AEEA 145.0739 + Boc 100.05246 + H2O 18.0106 | **391.2320** |
+| `Z-Ala-Trp-Leu-Gly-OtBu` | 残基和 427.2130 + H2O 18.0106 + Z 134.0368 + OtBu 56.06264 | **635.3321** |
+| `Fmoc-Glu(ODmab)-OH` | 与厂商分子式 C40H44N2O8 一致 | **680.3099** |
 
 ### 4.3 保护基与 N-端前缀的质量一致性
 
-保护基在侧链和 N-端的质量值**完全相同**——比如 `Boc-` 前缀和 `Lys(Boc)` 都加 +100.0399 Da。这是化学上正确的：
+保护基在侧链和 N-端的质量值**完全相同**——比如 `Boc-` 前缀和 `Lys(Boc)` 都加 +100.05246 Da。这是化学上正确的：
 
-- 保护基团 (Boc) 替换母体上的一个 H 时，质量变化 ≈ `Boc 团质量 − H` ≈ 100.04 Da
+- 保护基团 (Boc = C5H9O2) 替换母体上的一个 H 时，质量变化 = `Boc 团质量 − H` = C5H8O2 = 100.05246 Da
 - 该数值与"残基求和 + 1 H2O"约定下的 N-term `Boc-` 修正一致
+- 每项都可用同一公式复核: 查取代基分子式 → 减 1 个 H → 用 `ATOMIC` 求和
 
 ---
 
@@ -185,7 +245,7 @@ total = (main_residue_sum
 
 | 文件 | 函数 / 数据 |
 |---|---|
-| `data/modifications.csv` | 保护基残留修饰、N 端前缀、C 端后缀、`side_chain_prot` 行 (20 项, 含 `applies_to`) |
+| `data/modifications.csv` | 保护基残留修饰、N 端前缀、C 端后缀、`side_chain_prot` 行 (37 项, 含 `applies_to`) |
 | `src/tof/modifications.py` | `N_TERM_PREFIXES`、`C_TERM_SUFFIXES`、`_SIDE_CHAIN_PROT_GROUPS`、`FREE_SIDE_CHAIN` |
 | `src/tof/parse.py` | `parse_complex_sequence`、`ComplexSequence.side_protection` |
 | `src/tof/spps.py` | `_resolve_protections` (显式优先 / `Free` 哨兵 / 占用跳过)、`format_sequence` |
@@ -210,7 +270,7 @@ class ComplexSequence:
 
 ```python
 side_chains = {}                                  # 无残基
-side_protection = {0: [("Trt", 242.1096), ("StBu", 88.0354)]}
+side_protection = {0: [("Trt", 242.10962), ("StBu", 88.03471)]}
 ```
 
 ### 5.3 `print_parse_details` 输出
@@ -222,13 +282,23 @@ side_protection = {0: [("Trt", 242.1096), ("StBu", 88.0354)]}
   主链序列:    Cys
   侧链:        (无)
   侧链保护基:
-    位置 1 (Cys): Trt(+242.1096), StBu(+88.0354)
-  总分子量:    451.1647 Da
+    位置 1 (Cys): Trt(+242.10962), StBu(+88.03471)
+  总分子量:    451.1641 Da
 ```
 
 ---
 
 ## 6. 变更记录
+
+### v6.2 (2026-11-12): 保护基质量按分子式重算 + 新增 17 项
+
+| 变更 | 说明 |
+|---|---|
+| 精度 | 全部保护基/端基质量保留 **5 位小数** (与氨基酸残基一致) |
+| 修正 (错值) | Pmc 194.1055→**266.09774**; Mtt 213.1154→**256.12528**; Mmt 246.1049→**272.12019**; Mob 108.0211→**120.05755**; Boc 100.0399→**100.05246**; Pbf 252.0916→**252.08208**; Tos 154.0191→**154.00887**; Fmoc 222.0678→**222.06812**; StBu 88.0354→**88.03471** |
+| 修正 (端基) | `-NHCH3` 14.0157→**13.03165** (N-甲胺净质量); Alloc 端基 56.0262→**84.02114** |
+| 新增侧链 (17) | OMpe, OEpe, OAll, ODmab, O1Ad, Mtr, Mts, Dnp, Bzl, ClTrt, Xan, Dmb, Tmob, Mbh, Npys, 2BrZ, ClZ |
+| 数据同步 | `data/modifications.csv` 与 `src/tof/modifications.py` 内联回退同步; 每条都带 `composition`, 由 `data.py` 同位素自检复核 (`[isotope]` 警告 = 0) |
 
 ### v6.0 (2026-10-31): 显式无保护 + 序列搬移修复
 
@@ -276,16 +346,21 @@ section,category,name,token,description,mass,unimod_id,applies_to,composition
 加一行即可 (例: 苄基醚 OBzl 作为**羟基**保护):
 
 ```csv
-side_chain_prot,,,OBzl,侧链苄酯 (-COOBzl),90.0470,,Asp;Glu;Aad;gGlu;AEEA,
+side_chain_prot,,,OBzl,侧链苄酯 (-COOBzl),90.04698,,Asp;Glu;Aad;gGlu;AEEA,C:7;H:6
 ```
 
 | 列 | 填什么 |
 |---|---|
 | `section` | 固定 `side_chain_prot` |
 | `token` | 保护基 token (序列里写 `Lys(Boc)` 的那个 Boc) |
-| `description` | 描述 (随便写, 给自己看) |
-| `mass` | 附加质量 (Da), 正数 = 加质量 |
+| `description` | 描述 (随便写, 给自己看)。**含英文逗号时必须用双引号包住整格**, 否则列会错位、整份 CSV 加载失败 |
+| `mass` | 附加质量 (Da), 正数 = 加质量。用 **`取代基分子式 − 1 个 H`** 按 `ATOMIC` 算, 保留 5 位小数 |
 | `applies_to` | **它能保护哪些残基** (分号分隔) —— SPPS 页「保护基」下拉的候选就由这一列生成 |
+| `composition` | 净质量对应的分子式 (`C:8;H:8;O:1`)。用于启动时的同位素自检, 填错会打印 `[isotope]` 警告; 留空则跳过检查 |
+
+> **v7.0 起不需要再手写 `category,保护基残留,Xxx residue,...`**. 运行时由
+> `side_chain_prot` 自动派生正向「X residue」候选 (质量同 token, applies_to 同本行),
+> 以及负质量「X 丢失」条目. 只加 `side_chain_prot` 一行即可.
 
 改完 **保存 → 重启程序** 即生效 (onedir 用户改 `_internal/data/modifications.csv`):
 
@@ -307,55 +382,46 @@ SPPS 页下拉框里也可以**手输**自定义 token, 但 token 必须在保�
 
 ### 7.2 新增主链末端
 
-修改 `data/modifications.json`：
+真源 = `data/modifications.csv` 的 `n_term_prefix` / `c_term_suffix` 行:
 
-```json
-{
-  "n_term_prefixes": {
-    ...,
-    "新前缀-": {"description": "...", "mass": 50.0}
-  }
-}
+```csv
+n_term_prefix,保护基残留,N-新保护,新-,-描述,50.00000,,,C:2;H:3;N:1
+c_term_suffix,保护基残留,C-新酯,-OXxx,-描述,50.00000,,,C:2;H:3;O:1
 ```
 
-修改 `TOF-Impurity-v3.0.py` 内联回退：
-
-```python
-N_TERM_PREFIXES = {
-    ...,
-    '新前缀-': ('...', 50.0),
-}
-```
-
-C-端同理（`c_term_suffixes` + `C_TERM_SUFFIXES`）。
+列含义同 7.1: `token` 是写进序列的那个 (N 端带尾 `-`, C 端带首 `-`), `mass` 是端基净质量
+(`取代基 − H`). 改完重启生效. 内联回退 `src/tof/modifications.py` 的
+`N_TERM_PREFIXES` / `C_TERM_SUFFIXES` 也应同步 (仅 CSV 丢失时才用到)。
 
 ### 7.3 新增非标氨基酸
 
-仅修改 `data/amino_acids.json` 的 `nonstandard` 数组：
+仅修改 `data/amino_acids.csv` (5 列: `code_3, code_1, name, mass_mono, composition`)：
 
-```json
-{"code_3": "Xaa", "code_1": null, "name": "...", "mass_mono": 100.0, "composition": {...}}
+```csv
+Xaa,,名称,100.00000,C:4;H:6;N:1;O:1
 ```
 
-代码无需改动。`Xaa` 自动加入 `_PEPTIDE_VOCAB`，可在主链和侧链识别。
+代码无需改动。`Xaa` 自动加入 `_PEPTIDE_VOCAB`，可在主链和侧链识别。详见
+`docs/ADD_NEW_AA.md`。
 
 ### 7.4 新增一般修饰
 
-修改 `data/modifications.json` 的 `categories.<某类>`：
+在 `data/modifications.csv` 的 `category` 段加一行:
 
-```json
-{"name": "...", "mass": 50.0, "composition": {...}, "applies_to": ["Lys"]}
+```csv
+category,<类别名>,<修饰名>,,<描述>,<mass>,,<applies_to>,<composition>
 ```
 
-代码无需改动。
+代码无需改动. 改完重启生效.
 
 ### 7.5 约束
 
-1. **大小写**：`_parse_residue_token` 大小写不敏感，存储用大写。JSON 里写 `Boc`。
-2. **冲突避免**：保护基 token 不能与 AA 同名（`_parse_residue_token` 优先 AA 词表）。
+1. **大小写**：`_parse_residue_token` 大小写不敏感，存储用大写。CSV 里写 `Boc`。
+2. **冲突避免**：保护基 token 不能与 AA 同名（`_parse_residue_token` 优先 AA 词表）；token 里不能含 `-`。
 3. **mass 方向**：正数 = 添加质量（如 Boc +100）；负数 = 减少质量（如 Dehydration −18）。
-4. **质量对齐**：侧链保护基的 mass 必须与 `保护基残留` 类别里同名修饰的 mass 一致，否则会有"解析 vs 候选"质量错位。
+4. **质量对齐**：v7.0 起正向 `X residue` / 负质量 `X 丢失` 都由 `side_chain_prot` 的 mass 自动派生，不再手写同名条目，因此不会出现"解析 vs 候选"质量错位。
 5. **applies_to 完整性**：多对多关系要列全——比如 `Boc residue` 不只挂 Lys，也挂 His/Trp/Cys 等。
+6. **composition 对齐**：净质量与 composition 必须自洽（否则启动打印 `[isotope]` 警告）；这是防止手抄错值的最后一道闸。
 
 ---
 
@@ -363,7 +429,7 @@ C-端同理（`c_term_suffixes` + `C_TERM_SUFFIXES`）。
 
 1. **`parse_complex_sequence` 不支持 1-letter 拼接**：输入 `H-AWLG(Boc)-OH` 会失败；必须用 `H-Ala-Trp-Leu-Gly(Boc)-OH` 形式。主程序入口 `_input_seq_or_mass` 会自动尝试 1-letter，但直接调用 `parse_complex_sequence` 不会。
 2. **`_SIDE_CHAIN_PROT_GROUPS` 与 AA 词表的优先级**：token 同时出现在两个表里时，AA 词表优先（但实际设计上不应冲突）。
-3. **保护基质量值来源**：当前表中 16 项质量参考 Unimod 通用约定，可能与某些特殊合成策略略有偏差；如有精确需要，可逐项核对。
+3. **保护基质量值来源**：v6.2 起全部按分子式 + `ATOMIC` 推算 (`取代基 − H`)，并有 composition 自检；个别罕见基团的"取代基"定义若有争议，以厂商保护氨基酸的分子式为最终仲裁 (例: Fmoc-Cys(Npys)-OH = C23H19N3O6S2 → Npys 净 153.98369)。
 4. **修饰候选与侧链语法同名**：如 `Boc residue` 是修饰候选，`Boc` 是侧链 token——两者名字相近但独立，**不要混淆**。
 
 ---
@@ -391,22 +457,26 @@ C-端同理（`c_term_suffixes` + `C_TERM_SUFFIXES`）。
 
 | 残基 | 侧链官能团 | 下拉候选 |
 |---|---|---|
-| Lys / Orn / Dab / Dap / Hyl | 脂肪胺 ε/δ/γ/β-NH2 | Boc, Dde, ivDde, Alloc, Mmt, Mtt, Z |
-| His | 咪唑 N | Boc, Trt, Tos, Mmt, Z |
-| Trp | 吲哚 N | Boc, Trt, Pmc, Tos, Mmt |
+| Lys / Orn / Dab / Dap / Hyl | 脂肪胺 ε/δ/γ/β-NH2 | Boc, Dde, ivDde, Alloc, Mmt, Mtt, Z (+ Lys 还有 Dnp) |
+| His | 咪唑 N | Boc, Trt, Tos, Mmt, Z, Mts, Dnp, ClTrt, Xan, Dmb, Tmob |
+| Trp | 吲哚 N | Boc, Trt, Pmc, Tos, Mmt, Mts |
 | Pyl | 吡咯啉亚胺 N | Boc, Tos |
-| Arg / Cit | 胍基 / 脲基 | Pbf, Pmc, Tos |
-| Cys / Pen / Sec | 巯基 / 硒醇 | Trt, StBu, Acm, Mob |
-| Ser / Thr | 羟基 | tBu, Mmt |
-| Tyr | 酚羟基 | tBu, Mmt |
+| Arg / Cit | 胍基 / 脲基 | Pbf, Pmc, Tos, Mtr, Mts |
+| Cys / Pen / Sec | 巯基 / 硒醇 | Trt, StBu, Acm, Mob, Dnp, Bzl, ClTrt, Xan, Npys (Sec 仅前 4 项) |
+| Ser / Thr | 羟基 | tBu, Mmt, Bzl |
+| Tyr | 酚羟基 | tBu, Mmt, Dnp, Bzl, 2BrZ, ClZ |
 | Hyp | 羟基 | tBu |
-| Asp / Glu / Aad / gGlu | 侧链羧基 (酯) | OMe, OEt, OBzl, OtBu |
-| Asn / Gln | 侧链酰胺 | Trt |
-| AEEA | 胺 + 羧基 | Boc, OMe, OEt, OBzl, OtBu |
+| Asp / Glu / Aad / gGlu | 侧链羧基 (酯) | OMe, OEt, OBzl, OtBu, OMpe, OEpe, OAll, ODmab, O1Ad (+ Asp/Glu 还有 Bzl) |
+| Asn / Gln | 侧链酰胺 | Trt, Xan, Dmb, Tmob, Mbh |
+| AEEA | 胺 + 羧基 | Boc, OMe, OEt, OBzl, OtBu, OMpe, OEpe, OAll, ODmab, O1Ad |
 | Phe / Leu / Ile / Val / Met / Ala / Gly / Pro / Aib / Nle / Nva / Phg / Sar / Bla / C20 | 无反应性官能团 | **无 (不弹下拉)** |
 
 说明:
 
 - `Trt` / `Mmt` 是多官能团保护基 (胺/巯基/咪唑/酰胺都能上), 所以会出现在多行的候选里.
-- `tBu` (羟基醚, 56.0626) 与 `OtBu` (羧基酯, 56.0626) **质量相同但不是一回事**, 别混用.
+- `tBu` (羟基醚, 56.06264) 与 `OtBu` (羧基酯, 56.06264) **质量相同但不是一回事**, 别混用;
+  同理 `Bzl` (90.04698) 与 `OBzl` (90.04698) 质量相同、语义不同.
+- `Mpe / Epe` 是"叔丁基的两个甲基换成乙基/更长链"得到的位阻更大酯基, 写作
+  `Asp(OMpe)` / `Glu(OEpe)`; **不要写 `Asp(Mpe)`** (缺 `O` 会被当成未知残基).
 - `Fmoc` 只作 N 端保护基, 不进侧链候选 (`applies_to` 留空), 手输 `Lys(Fmoc)` 仍可解析.
+- `ClTrt` / `2BrZ` 去掉了连字符 (见 2.2 token 约束).

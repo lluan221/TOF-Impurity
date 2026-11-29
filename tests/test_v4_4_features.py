@@ -165,11 +165,11 @@ def test_build_tsv_with_headers():
         # 第一行是表头
         first_line = tsv.split("\n")[0]
         assert first_line.startswith("匹配\t类别\t描述\t"), f"TSV 表头错: {first_line}"
-        # 每行 5 列 (tab 分隔) — v4.8 删名称列
+        # 每行 9 列 (tab 分隔) — v8.3 增加「可能性」「组」列
         data_lines = [l for l in tsv.split("\n") if l.strip()]
         for line in data_lines[1:]:
             cols = line.split("\t")
-            assert len(cols) == 5, f"应 5 列, got {len(cols)}: {line}"
+            assert len(cols) == 9, f"应 9 列, got {len(cols)}: {line}"
     finally:
         _restore_messagebox(saved, gui_mod)
         app.destroy()

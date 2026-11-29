@@ -26,6 +26,9 @@ class ComplexSequence:
     n_term_correction: float
     c_term_correction: float
     total_mass: float
+    # v6.1: 实际前缀/后缀 token (上面的 n_term/c_term 是中文描述, 不能当 token 用)
+    n_term_token: str = ""
+    c_term_token: str = ""
 
 
 def _parse_residue_token(tok: str) -> str:
@@ -45,6 +48,13 @@ def _parse_residue_token(tok: str) -> str:
     raise ValueError(f"无法识别的残基: '{tok}'")
 
 
+def ensure_no_c_term_typo(s: str) -> None:
+    """v6.1: '-HN2' 是 '-NH2' 的常见笔误 — 只提示, 不按酰胺解析."""
+    if s.strip().upper().endswith("-HN2"):
+        raise ValueError(
+            "C 端酰胺应写作 '-NH2'；'-HN2' 疑似笔误（未按酰胺解析）")
+
+
 def parse_complex_sequence(input_str: str) -> ComplexSequence:
     """解析复杂序列: 'H-Tyr-Aib-...-Lys(AEEA-AEEA-gGlu-C20)-NH2'.
 
@@ -53,6 +63,7 @@ def parse_complex_sequence(input_str: str) -> ComplexSequence:
     s = input_str.strip()
     if not s:
         raise ValueError("序列为空")
+    ensure_no_c_term_typo(s)
 
     # 1) N-端前缀 (按长度倒序匹配, 避免误匹配)
     n_term = ''
@@ -159,6 +170,8 @@ def parse_complex_sequence(input_str: str) -> ComplexSequence:
         n_term_correction=n_term_correction,
         c_term_correction=c_term_correction,
         total_mass=round(total, 4),
+        n_term_token=n_term,
+        c_term_token=c_term,
     )
 
 

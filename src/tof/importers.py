@@ -4,7 +4,8 @@
 
 设计:
 - 必填列 (大小写不敏感): sequence (或 mass), mz, charge
-- 可选列: tolerance_da, tolerance_ppm, combo_mode, use_unimod, label
+- 可选列: tolerance_da, tolerance_ppm, combo_mode, use_unimod,
+  custom_composition, label
 - 失败行跳过+收集错误, 不阻塞整批
 """
 from __future__ import annotations
@@ -14,8 +15,7 @@ from dataclasses import dataclass
 from typing import Callable, Dict, List, Optional, Tuple
 
 from .analyze import AnalysisResult, analyze
-from .parse import parse_complex_sequence
-from .sequence import sequence_mass
+from .input_resolver import resolve_sequence_or_mass
 
 
 # 大小写不敏感的标准列名映射
@@ -28,6 +28,8 @@ _COL_ALIASES: Dict[str, str] = {
     "m/z": "mz",
     "obs_mz": "mz",
     "observed_mz": "mz",
+    "observed m/z": "mz",
+    "obs m/z": "mz",
     "charge": "charge",
     "z": "charge",
     "tolerance_da": "tolerance_da",
@@ -38,6 +40,8 @@ _COL_ALIASES: Dict[str, str] = {
     "combo": "combo_mode",
     "use_unimod": "use_unimod",
     "unimod": "use_unimod",
+    "custom_composition": "custom_composition",
+    "custom": "custom_composition",
     "label": "label",
     "note": "label",
 }
@@ -63,6 +67,7 @@ class ImportRow:
     tolerance_ppm: Optional[float] = None
     combo_mode: str = "single"
     use_unimod: bool = False
+    custom_composition: str = ""
     label: str = ""
 
     @classmethod
@@ -72,15 +77,18 @@ class ImportRow:
         if defaults:
             d.update(defaults)
         tol_v = cls._opt_float(raw.get("tolerance_da"))
+        ppm_v = cls._opt_float(raw.get("tolerance_ppm"))
         return cls(
             sequence=raw.get("sequence", "").strip(),
             mass=cls._opt_float(raw.get("mass")),
             mz=cls._req_float(raw, "mz"),
             charge=cls._req_int(raw, "charge"),
             tolerance_da=tol_v if tol_v is not None else d["tolerance_da"],
-            tolerance_ppm=cls._opt_float(raw.get("tolerance_ppm")),
+            tolerance_ppm=ppm_v if ppm_v is not None else d["tolerance_ppm"],
             combo_mode=(raw.get("combo_mode") or d["combo_mode"]).strip().lower() or d["combo_mode"],
             use_unimod=cls._opt_bool(raw.get("use_unimod"), d["use_unimod"]),
+            custom_composition=(raw.get("custom_composition")
+                                or d.get("custom_composition") or "").strip(),
             label=raw.get("label", d["label"]).strip(),
         )
 
@@ -139,12 +147,9 @@ class ImportRow:
     def resolve_sequence(self) -> Tuple[float, str]:
         """返回 (mass, sequence). 优先用 sequence, 否则用 mass 列."""
         if self.sequence:
-            # 允许复杂序列 (含 '-' / '(')
-            if "-" in self.sequence or "(" in self.sequence:
-                cs = parse_complex_sequence(self.sequence)
-                return cs.total_mass, "-".join(cs.main_chain)
-            seq, mass = sequence_mass(self.sequence)
-            return mass, seq
+            # 与 CLI/GUI 共用解析器: 复杂序列保留完整保护基文本
+            resolved = resolve_sequence_or_mass(self.sequence)
+            return resolved.mass, resolved.sequence
         if self.mass is None:
             raise ValueError("need either 'sequence' or 'mass' column")
         return self.mass, ""
@@ -230,6 +235,30 @@ def batch_analyze(
         try:
             ir = ImportRow.from_dict(row, defaults)
             mass, seq = ir.resolve_sequence()
+            # v7.0: GUI 批量导入参数 (v4.9 3-flag) 真正传给 analyze;
+            # 没有 v4.9 参数时保留旧 combo_mode 路径 (向后兼容 CSV 的 combo_mode 列).
+            d = defaults or {}
+            v49_keys = ("search_aa_loss", "search_aa_insertion",
+                        "search_byproduct", "search_side_chain_loss",
+                        "search_cross_combo")
+            use_v49 = any(d.get(k) is not None for k in v49_keys)
+            # CSV 行里显式写了 combo_mode 时, 行内模式优先于弹窗/默认参数
+            row_combo = (row.get("combo_mode") or "").strip()
+            if use_v49 and not row_combo:
+                search_kwargs = dict(
+                    search_aa_loss=bool(d.get("search_aa_loss")),
+                    aa_loss_count=int(d.get("aa_loss_count") or 1),
+                    aa_loss_mode=d.get("aa_loss_mode") or "subset",
+                    search_aa_insertion=bool(d.get("search_aa_insertion")),
+                    aa_insertion_count=int(d.get("aa_insertion_count") or 1),
+                    aa_insertion_mode=d.get("aa_insertion_mode") or "positional",
+                    search_byproduct=bool(d.get("search_byproduct")),
+                    byproduct_max_count=int(d.get("byproduct_max_count") or 1),
+                    search_side_chain_loss=bool(d.get("search_side_chain_loss")),
+                    search_cross_combo=bool(d.get("search_cross_combo")),
+                )
+            else:
+                search_kwargs = dict(combo_mode=ir.combo_mode)
             result = analyze(
                 theoretical_mass=mass,
                 observed_mz=ir.mz,
@@ -237,8 +266,9 @@ def batch_analyze(
                 tolerance_da=ir.tolerance_da,
                 tolerance_ppm=ir.tolerance_ppm,
                 sequence=seq or None,
-                combo_mode=ir.combo_mode,
                 use_unimod=ir.use_unimod,
+                custom_composition=ir.custom_composition or None,
+                **search_kwargs,
             )
             results.append(result)
         except (KeyboardInterrupt, SystemExit, MemoryError):

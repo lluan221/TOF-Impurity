@@ -1,6 +1,564 @@
-# TOF-Impurity Changelog (v4.5~v6.0)
+# TOF-Impurity Changelog (v4.5~v9.0)
 
-> **最新版本**: v6.0 (2026-10-31) — 接管审查后的 bug 修复版 (SPPS 页 + 测试入口 + 数据层)
+> **最新版本**: v9.0 (2026-11-26, 发版) — FIO 反向比对
+> **上一版本**: v8.3 (2026-11-24, 已发版); v8.1 (2026-11-18, 已发版)
+
+---
+
+## v9.0 (2026-11-26, 发版) — FIO 反向比对
+
+- **反向库**: `src/tof/reverse.py::build_library(sequence, fio_cycle)`.
+  FIO 样品 = 某 cycle 偶联后树脂 (TFA 裂解后侧链保护基已脱, N 端带 Fmoc);
+  母体 = Fmoc + C 端 k 个残基. 库含: 主峰 / Fmoc 截短 / 游离或 Ac 截短 /
+  缺失 1~4 (含 `[二肽块]`) / endo ≤2 (不同位置各相邻重复一次) / DKP / 侧链残留.
+- **侧链规则**: Ser/Thr/Tyr/Hyp → +56; Boc 位点 → +44 和 +56;
+  Arg/Cit(Pbf) → +252 和 +80 (SO3 反向专用, 不改进全局 modifications.csv).
+- **包络顶点**: `src/tof/isotope.py` 用碳数 Binomial 众数
+  `floor((n_C+1)*0.0107)` 算 apex; 7 肽 M / 20 肽 M+1 / 40 肽 M+2;
+  匹配 apex ± `isotope_window` 邻峰.
+- **多峰匹配**: `match_peaks`; 先按 peaks.csv 的 charge, 匹配不到放开 1..5
+  并标 `charge_flag=opened`; H/Na/K 加合物; 0.02 Da 默认;
+  同质量成因合并 (`-Ser` = 上一 cycle 的 Fmoc 截短).
+- **输入/输出**: `docs/fio_template/` (project.ini + peaks.csv + 示例);
+  GUI 新页签「FIO 反向比对」; `python -m tof.reverse <项目目录>` 批量;
+  `export_matches_csv`.
+- **性能**: 组合枚举改为预计算标量 mass/carbon, 只有代表性条目构造 composition;
+  n=20 0.12s / n=30 0.49s / n=50 16s → 标量路径 4.3s →
+  `max_combinations=120k` 让 n>40 自动 K=3.
+- **全量测试**: **418/424 passed, 6 skipped (xlsm 缺 pywin32), 0 module load error**.
+- **GUI 模板入口 (打包补丁)**: 页面新增「生成项目模板...」「载入示例」;
+  exe 顶层随包 `fio_template/`; 解决「载入项目」找不到模板 /
+  模板 peaks.csv 只有表头看起来像"没有模板"的问题.
+- **golden 基线**: v8.3.1 的 +44 精确质量使 K2/M2 候选 365→356、匹配 266→257;
+  本次一并更新 `tests/test_golden.py` (v8.3.1 未跑全量所以一直没发现).
+- **实现中修正**:
+  1. 二肽块缺失被 size 惩罚到 65 → 块固定 75.
+  2. 带表头 + 无表头 2 列混在同一段文本不支持 → 解析器保持严格, 测试拆开.
+  3. n=50 建库 16s → 标量快速路径 + 组合上限.
+  4. `-Ser` 与 Fmoc 截短质量差 0.0001 → 去重键 0.001 Da.
+  5. 新增页签让 `len(tabs)==3` 断言失败 → 改为"包含"断言.
+  6. `__init__` 提前 import reverse → `python -m tof.reverse` runpy 警告 →
+     不在包 `__init__` 导出.
+  7. 导入项目模板只藏在内置 docs → exe 顶层 + 「生成项目模板」「载入示例」两个按钮.
+- **产物**: `releases/v9.0-onedir/` (24 MB, 959 项) + `releases/v9.0-onedir.zip` (11 MB);
+  源码包 `TOF-Impurity-v9.0-source.zip` (143 文件, 0.60 MB);
+  入口 `TOF-Impurity-v9.0.py` / spec `TOF-Impurity-v9.0-onedir.spec`;
+  exe 冒烟启动 8s 存活; `_internal/docs/fio_template/` 随 exe 包.
+- **备份**: `archive/2026-11-25-v8.3.1-pre-reverse/`.
+
+---
+
+## v8.3.1 (2026-11-25, 已发版) — +44 归因 / 精确质量审计 / 清洗页可编辑
+
+- **+44 杂质归因**: 原 `Carbon dioxide adduct (+CO2)` 的 44.0095 是 **CO2 平均分子量**;
+  改为 `Boc deprotection incomplete (+CO2 carbamate)` = **43.98983** (单同位素 CO2),
+  类别 保护基残留, priority 70 (高), applies_to 留空 = 所有游离胺
+  (N 端 / Lys / Orn / His / Trp); 描述并入 Trp 氨基甲酸酯 (Yang2016 Ch3.1).
+- **精确质量审计** (149 行修饰 + 44 行残基, 全部按 composition × ATOMIC 反推):
+  · 残基 0 偏差; 修饰中唯一平均质量就是上述 +44.
+  · 修 `-NHCH3` composition `H:4` → `H:3` (质量 13.03165 本身正确, 属 composition 笔误).
+  · 为 TFA / Acetate / Formate / Fmoc fluorene / Carbamylation / Glycation 补 composition;
+    Acetate 59.0139 → 59.01331 (= C2H3O2 单同位素).
+  · `_isotope_self_check` 扩展到 n_term_prefix / c_term_suffix / side_chain_prot 三段
+    (此前只查 category 段, `-NHCH3` 的笔误漏检). 自检结果 0 警告.
+  · 铵加合物 18.0338 → **17.02656** (+NH3): 工具算 Δm 时已扣质子, [M+NH4]+ 的
+    表观中性差是 +NH3, 与 xlsm 文档 +17.0265 一致.
+  · `Glycation (+C2H2O)` 58.0055 实为 **C2H2O2**; 更名
+    `Glycation (CML +C2H2O2)`, 归入「糖化」类别.
+- **产物**: `releases/v8.3.1-onedir/` + `releases/v8.3.1-onedir.zip` (951 项, 10.1 MB);
+  入口 `TOF-Impurity-v8.3.1.py` / spec `TOF-Impurity-v8.3.1-onedir.spec`;
+  exe 冒烟启动 6s 存活; 源码包 `TOF-Impurity-v8.3.1-source.zip`.
+- **序列清洗页**: 结果框改为可编辑; 「清洗并作为杂质解析」读取手工修正后的文本
+  (结果框为空才回退到清洗原文). 新增 GUI 回归测试.
+
+---
+
+## v8.3 (2026-11-24, 已发版) — 自定义组合 / 降噪 / 侧链与重复插入
+
+### 自定义组合 (A)
+
+- 新模块 `src/tof/composition.py`：`-C20 -2gGlu +6Glu +Ac` → 自动算净 Δ，
+  不要求用户手写分子量。
+- 支持 AA / 保护基 token / 常见修饰别名；计数 `2Glu`、`2*gGlu`、`C20*2`；
+  以数字开头的 token (`2BrZ`) 不会被误拆成 `2 × BrZ`。
+- `analyze(..., custom_composition=...)` + GUI 输入框；自定义候选置顶，可能性=100。
+- 支持侧链/非标残基 token，用户可精确表达 `-C20-Glu-Glu +6Glu +Ac`。
+
+### 展开备选 (B)
+
+- `result_to_grouped_rows(..., expand_alternatives=True)`：每个候选一行，
+  增加「组」列 (`1` / `1-备`)，不再折叠成 `（另 N 种: ...）`。
+- GUI 过滤栏「展开备选」默认勾选；可切回合并视图。
+
+### 可能性分层 (C)
+
+- `MatchCandidate.plausibility` (0-100)：高≥70 / 中40-69 / 低<40。
+- 规则覆盖：连续截断/单缺失/常见修饰高分；非连续缺失、多组合、卤代
+  `2BrZ`/`ClZ`/`ClTrt`/`Tyr chlorination` 等低分。
+- `data/modifications.csv` 新增可选第 10 列 `priority`（0-100，空=代码默认）；
+  旧 9 列 CSV 仍可加载。
+- GUI 新增「可能性」列 + 「可能性」过滤（默认 高+中；「全部」可看低分）。
+- 组内最佳解释先看可能性，再看组分数/偏差；报告/CSV/JSON 同步输出可能性。
+
+### 侧链与重复插入 (D)
+
+- 侧链片段缺失：按锚点→远端枚举后缀 (`-C20` / `-gGlu-C20` / ...)，
+  可与现有修饰 (Ac) 组合；GUI 独立复选框。
+- 重复插入：`aa_insertion_mode="count"`，同一残基可重复
+  (`+2Glu`/`+4Glu`/`+6Glu`)，上限 12；可与 ≤M 个修饰组合。
+- 联合组合：缺失 + 重复插入 + ≤1 个常见修饰
+  (如 `-C20-Glu-Glu +6Glu +Ac`)，GUI「联合组合」复选框默认关。
+- 用户案例验证：`H-Lys(C20-Glu-Glu)-Phe-OH` + `-C20-Glu-Glu +6Glu +Ac`
+  可由联合组合自动命中（可能性=中，默认过滤可见）。
+
+### Debug (2026-11-23 完整自审)
+
+- **CSV priority 打不到分**：`plausibility.MODIFICATION_PRIORITY` 原来是独立空 dict，
+  CSV 填的是 `modifications.MODIFICATION_PRIORITY` → 用户改 priority 不生效
+  （被 OVERRIDES 的 2BrZ/Ac 值掩盖）。改为共享同一个 dict，并加测试钉住。
+- **批量导入漏参数**：弹窗只用 K 上限 5、且没传 `aa_insertion_mode` /
+  `search_side_chain_loss` / `search_cross_combo`；已补齐（count 模式 I≤12），
+  并加弹窗端到端测试。
+- **具体条目 priority 被 token priority 覆盖**：CSV 同时写了 `Boc residue` 和
+  `Boc` 时，派生逻辑会用 token 覆盖具体条目；改为具体条目优先。
+- **按位置模式 I 仍显示到 12**：切回按位置后下拉自动回到 1..5，避免"选 6
+  实际按 5 算"的静默截断。
+- **联合组合候选爆炸**：31 残基基准 0.38s / 1547 候选；限制为最多 1 种重复残基后
+  0.065s / 296 候选，用户案例仍命中。
+- **测试 `_reload()` 产生 stale module**：全量跑时 CSV priority 测试用了旧模块的
+  dict/函数；改为在测试函数内 import 当前模块。
+- **独立复审 12 项**（已全部处理）：
+  · 自定义组合 normalized 不能回读 (`+2*2BrZ`) → 正则支持数字开头 token；
+  · 纯质量 + truncation 静默返回空 → 回退到类型子集；
+  · 联合组合 K=2 的非连续缺失被忽略 → 按 K≤2 枚举主链缺失；
+  · 批量导入行内 `combo_mode` / `custom_composition` 被弹窗默认吞掉 → 行内优先；
+  · `_sync_state_from_last` 不更新 `state.sequence` → 补上；
+  · `_candidate_component_count` 漏算 `-C20-Glu-Glu +6Glu + Ac` → 统一 tokenizer；
+  · “组”列按字符串排 (`1,10,2`) → 按数字+备选；
+  · 展开模式备选先吃 200 行预算 → 先保证每组最佳行；
+  · 改序列不刷新候选数估算 → `var_seq` trace + 初始估算；
+  · 默认“高+中”隐藏 Unimod/低分匹配且无提示 → 状态栏显示“N 条匹配被过滤隐藏”；
+  · CLI 新参数没有 prompt → 补重复插入/侧链/联合组合/自定义组合提示；
+  · 重复插入只枚举序列已有残基 → UI 明确提示，任意残基走自定义组合。
+- **清空历史后表格复活**：`_clear_filter` 的 trace 从 `_last_result` 重建；
+  清空前先 `_last_result=None`。
+- **新列撑大窗口**：`winfo_reqwidth` 1551 > 1536；缩列宽 + 缩短提示，
+  并给结果表加水平滚动条。
+
+### 测试
+
+- 新增 `tests/test_v8_3_features.py`（32 项）。
+- **全量 398/404 passed, 6 skipped (xlsm 缺 pywin32), 0 module load error**。
+- 额外：批量导入 count 模式、GUI 自定义组合、GUI 侧链/联合组合、
+  GUI 展开/可能性过滤均已覆盖。
+
+### 发布
+
+- 入口 `TOF-Impurity-v8.3.py`；spec `TOF-Impurity-v8.3-onedir.spec`。
+- 产物 `releases/v8.3-onedir/` (24M) + `releases/v8.3-onedir.zip` (10.3M, 951 项)。
+- exe 启动冒烟：6s 存活。
+
+### 备份
+
+- `archive/2026-11-23-v8.2-pre-ABCD/`（A-D 前源码/数据/文档/测试）。
+- 发版产物：`releases/v8.3-onedir/` + `releases/v8.3-onedir.zip`。
+
+---
+
+## v8.2 (2026-11-23, 已并入 v8.3) — 序列清洗 / SPPS 侧链连接方式 / 与 M 比较
+
+### 与 M 比较
+
+- 结果表新增「与 M 比较」列：`M` / `M+42.0106` / `M-18.0106`（M = 理论母体质量）。
+- 复制 TSV、单次/合并 CSV、JSON、文本报告同步增加该字段；
+  JSON 另加 `observed_m_compare`（实测峰相对 M）。
+- 状态栏显示 `M = ... Da | 实测峰 M±x`；匹配逻辑不变。
+
+### SPPS 侧链连接方式
+
+- `spps_cycles(..., side_chain_mode=...)` 支持三种模式：
+  - `preassembled`（预装，API 默认，保持 v8.1 行为）：整段侧链计入锚点 cycle；
+  - `stepwise`（先接）：锚点偶联后，侧链逐段接，每段一行；
+  - `post`（后接，GUI 默认）：主链全部完成后，再按锚点 C→N 逐段接侧链。
+- 先接/后接时锚点侧链官能团先带保护基，第一段侧链接上时减掉；
+  三种模式的**终产物质量一致**。
+- 表格新增侧链步骤行（`侧1:AEEA` 等）；`SppsCycle` 增加
+  `kind / main_idx / side_step / fragment_start / side_attached`。
+- 「填入杂质解析」支持部分侧链；侧链步骤行不能直接改保护基（在锚点行改）。
+- CSV 增加「步骤 / 锚点 / 侧链连接方式」列。
+
+### 序列清洗（新标签页）
+
+- 新增「序列清洗」页：粘贴 → 清洗 → 复制 / **清洗并作为杂质解析序列**。
+- `clean_sequence()`：去掉希腊字母（α/β/γ ...）、英文写法
+  （alpha/beta/gamma ...）、位置编号（`(1-13)` / `1-42` / `(4)`）。
+- 保留：`Ac-/des-/D-/L-`、括号内真实侧链、小数（分子量）、
+  残基内数字（`C20` / `H2N` / `2BrZ`）。
+- 多行逐行清洗；「清洗并作为杂质解析序列」取第一条非空结果。
+
+### 测试 / 文档
+
+- 新增 `tests/test_v8_2_features.py`（22 项）。
+- 定向回归：`test_spps` / `test_v6_0_features` / `test_v4_4_features` /
+  `test_v4_5_integration` / `test_v4_7_features` / `test_v4_8_features` /
+  `test_v4_9_features` / `test_public_api` / `test_golden` / `test_gui_smoke` /
+  `test_v8_1_features` / `test_sequence_model` / `test_dict_parity` /
+  `test_load_csv` + 新模块，共 **231 项通过**；全量待用户验收。
+- 版本号/打包暂未改（仍为 v8.1 产物），发版时再升。
+
+---
+
+## v8.1 (2026-11-18) — 结果呈现与性能
+
+### 结果表
+
+- matched 候选按 Δm 分组：每组保留最佳解释 + `另 N 种` 备选；
+- 新增「置信」列：`精确` = |偏差| ≤ min(0.005, 容差)，其余为 `近似`；
+- 表格最多显示前 200 组，状态栏提示「表格显示前 200 组」；导出仍包含全部候选。
+
+### 性能 / UX
+
+- 高负载（候选数估算 ≥3000）自动走后台线程，GUI 不冻结；
+  同步/后台共用 `_display_result`，结果顺序与状态栏一致。
+- 窗口大小/位置持久化到 `~/.tof_impurity_ui.json`（关闭时保存，启动时恢复并 clamp 到屏幕）。
+- 新增 `tests/test_v8_1_features.py`（3 项）：置信层 / 同质量分组 / 显示上限。
+
+### 验收
+
+- 全量 **343/349 passed, 6 skipped, 0 module load error**。
+- 后台分析手动冒烟：长序列 K=3/M=2，估算 7645，后台完成并回填 30 行未匹配。
+
+### 发布
+
+- 入口 `TOF-Impurity-v8.1.py`；spec `TOF-Impurity-v8.1-onedir.spec`。
+- 产物 `releases/v8.1-onedir/` (24M) + `releases/v8.1-onedir.zip` (10.3M, 993 项)。
+- exe 冒烟: 启动 6s 存活。
+
+### 重打包 (2026-11-18)
+
+- 修复中文 CSV 乱码：`data/amino_acids.csv` 及打包内 `_internal/data/amino_acids.csv`
+  统一加 UTF-8 BOM（Excel/WPS 可直接打开）。
+- 批量导入模板加入包内：`batch_import_template.csv`（exe 同级）+
+  `_internal/docs/batch_import_template.csv`；同样带 BOM。
+- 覆盖重打 `releases/v8.1-onedir/` 与 `releases/v8.1-onedir.zip`（993 项）。
+
+---
+
+## v8.0 (2026-11-18) — 数据层单一真源 (API 破坏)
+
+### 行为变化
+
+- **CSV 是唯一运行时真源**：
+  - 删除 `TOF_DATA_FORCE_INLINE` / `_restore_inline_tables`；
+  - 缺少 `data/amino_acids.csv` / `data/modifications.csv` → `DataLayerError`；
+  - header 不符、`schema_version != 2`、缺少必需 section → `DataLayerError`。
+- `residues.py` / `modifications.py` 的 inline 表降为 **import 期 bootstrap**，
+  程序启动后必须由 CSV 覆盖，不再静默回落。
+- 删除废弃 API：
+  - `analyze(search_peptide_mod=...)` / `search_peptide_two_mods=...`；
+  - `_gen_combo_multi_loss(seq_aa_counts=...)`。
+- 改名：
+  - `_PEPTIDE_VOCAB` → `_AA_VOCAB`；
+  - `_peptide_components` → `_split_sequence`。
+
+### Schema 校验
+
+- `amino_acids.csv`：header 固定 5 列
+  `code_3, code_1, name, mass_mono, composition`。
+- `modifications.csv`：header 固定 9 列 + `schema_version=2`。
+- 必需 section：`category` / `n_term_prefix` / `c_term_suffix` / `side_chain_prot`。
+- 重载时整体重建分类，清掉 CSV 之外的残留。
+
+### 测试
+
+- `tests/test_dict_parity.py` 重写为 CSV-only：8 项，含缺失 CSV / 坏 header /
+  坏 schema_version 的 `DataLayerError` 断言。
+- `tests/test_load_csv.py` / `test_protection_groups.py` / `test_v6_0_features.py`
+  移除 inline 回退用例。
+- 全量 **340/346 passed, 6 skipped, 0 module load error**。
+
+### 发布
+
+- 入口 `TOF-Impurity-v8.0.py`；spec `TOF-Impurity-v8.0-onedir.spec`。
+- 产物 `releases/v8.0-onedir/` (24M) + `releases/v8.0-onedir.zip` (10.27M, 990 项)。
+- exe 冒烟: 启动 6s 存活；`_internal/data/modifications.csv` 含 133 条修饰。
+
+---
+
+## v7.2 (2026-11-18) — 统一序列模型
+
+### 结构
+
+- 新增 `src/tof/model/sequence.py`：
+  - `SequenceModel`：主链 / 侧链 / 保护基 / N/C 端 / 质量 / `prot_scope` / `prot_label`
+  - `parse_sequence()`：唯一序列解析入口
+- `parse.py` 保留为复杂语法底层解析器；`model.sequence` 负责端基剥离、简单序列归一化。
+- `search/sequence._parse_sequence_view()` → `SequenceModel → SequenceView` 薄投影。
+- `spps.parse_spps()` 删除 `_parse_body` / `_token_residues` / `_split_n_term_prefix` /
+  `_match_c_term`，直接消费 `parse_sequence()`。
+- `input_resolver` 用 `parse_sequence()`；`ResolvedInput` 增加 `model` 字段。
+
+### 能力
+
+- `H-AWLG-OH`（1-letter + 端基）与 `H-Ala-Trp-Leu-Gly-OH` 等价。
+- `GFLK-NH2`（1-letter + C 端后缀）可直接解析。
+- 单残基 `K` / `Lys`、4-letter `AEEA` / `C20` 统一走同一入口。
+- `parse_sequence()` 对 `-HN2` 笔误、未知残基、空输入给明确 `ValueError`。
+
+### 验收
+
+- 新增 `tests/test_sequence_model.py`（8 项）。
+- `test_golden 12/12`、`test_spps 39/39`、`test_sequence_filtering 21/21`。
+- 全量 **340/346 passed, 6 skipped, 0 module load error**。
+
+### 发布
+
+- 入口 `TOF-Impurity-v7.2.py`；spec `TOF-Impurity-v7.2-onedir.spec`。
+- 产物 `releases/v7.2-onedir/` (24M) + `releases/v7.2-onedir.zip` (10.27M, 990 项)。
+- exe 冒烟: 启动 6s 存活；`_internal/data/modifications.csv` 含 133 条修饰。
+
+---
+
+## v7.1 (2026-11-18) — 核心搜索拆分 + GUI 模块化
+
+### Phase 1 核心搜索拆分
+
+- `analyze.py` **1201 → 305 行**; 新增 `src/tof/search/`:
+  `models` / `config` / `common` / `sequence` / `protection` / `generators` / `pipeline`.
+- `SearchConfig` 收拢 20 个搜索参数; `analyze()` 保留原签名 + 公开 API re-export.
+- 性能: `mod_combos` 按 mass 排序 + 二分剪枝; 每 loss 预算保护基位点;
+  K=2/M=2 subset **~1.4s → ~35–50ms** (直接测量; benchmark 口径 ~120ms).
+- 行为不变: golden 12/12.
+
+### Phase 2 GUI 模块化
+
+- `gui.py` **2108 → 21 行**; 新增 `src/tof/ui/`:
+  `app` / `analyze` / `spps` / `dialogs` / `widgets` / `constants`.
+- `ui.widgets.SearchControls` 统一主面板与批量导入的 3 flag + K/I/M + 模式控件.
+- `gui.py` 继续 re-export 旧 `messagebox` / `filedialog` / `ttk` / `_TREE_COLS` 等引用.
+- GUI 测试: `test_gui_smoke 9/9`, `test_spps 39/39`, `test_v4_5_integration 31/31`,
+  `test_v6_0_features 12/12`.
+
+### 发布 (2026-11-18)
+
+- 入口 `TOF-Impurity-v7.1.py`; spec `TOF-Impurity-v7.1-onedir.spec`.
+- 产物 `releases/v7.1-onedir/` (24M) + `releases/v7.1-onedir.zip` (10.3M, 990 项).
+- exe 冒烟: 启动 6s 存活; `_internal/data/modifications.csv` 含 133 条修饰.
+- 全量验收: **332/338 passed, 6 skipped, 0 module load error**.
+
+---
+
+## v7.0 (2026-11-18) — 流程降噪重构
+
+用户要求「再梳理整个流程, 去掉不合理的地方」. 重点解决: 三/四肽同质量重复、
+保护基 ↔ 残基两套映射不一致、每次解析大量杂信号.
+
+### 正确性问题清单
+
+| # | 模块 | 描述 | 修复 |
+| --- | --- | --- | --- |
+| 81 | analyze.py / peptides.py | 2/3/4 肽字典按残基组成建表: 4 肽 111,930 条, 但只有 15,333 个唯一质量 (96,597 条同质量重复). 且 legacy 模式无条件执行 — `combo_mode="off"` 仍返回 246,909 个候选, 耗时 1.6s | 删除 `peptides.py` / `PEPTIDE_DBS` / 两个肽段生成器; 多残基缺失/插入统一由 K/I 覆盖. `off` 候选 246,909 → 174, 耗时 1.6s → 0.002s |
+| 82 | data.py / modifications.py | 保护基 ↔ 残基存在两套 applies_to: `保护基残留` 行 (杂质解析) vs `side_chain_prot` 行 (SPPS 下拉), 实测 21 处错配 (Boc/tBu/Fmoc/Dde/Z/...); Z/OMe/OEt/OBzl/OtBu 没有正向 residue 条目 | 以 `side_chain_prot` 为唯一真源, 加载后统一覆盖 `X residue` / `X 丢失` 的 applies_to; 自动补齐 4 个缺失正向条目 (OMe/OEt/OBzl/OtBu; Z 用历史别名 `Z (Cbz) residue`) (129 → 133); 新增 `_protection_consistency_check()` 启动自检 |
+| 83 | analyze.py | 「保护基丢失」只按序列 AA 集合过滤, 不看序列实际写了什么保护基. `H-Ala-Lys-Cys-OH` (无保护基) 在 Δ=-206.13 仍命中 `ivDde 丢失`; `Cys(Trt)` 还会冒出 `Acm/StBu/Alloc 丢失` | 新增序列上下文过滤: 有序列时, `X 丢失` 只对文本里实际出现的 X (侧链或 N 端) 生成; `X residue` 只在存在空闲且可被 X 保护的位点生成; 无序列 (只给分子量) 保持盲搜 |
+| 84 | analyze.py | 同一候选被多个生成器重复产出: `-Ala + Acm residue` 同时来自 `组合修饰` 和 `组合修饰-多缺失+多修饰`; `-Ala` 同时来自单 AA 缺失和多缺失 | `_finalize_result` 按 `(name, mass_delta)` 去重, 保留先出现的更具体条目 |
+| 85 | importers.py / gui.py | 批量导入对话框的 7 个勾选参数被 `ImportRow` 静默忽略; 复杂序列经 `resolve_sequence` 被压成 `-`.join(main_chain), 保护基上下文丢失; 「多肽段 / 双肽+双修饰」已无实现 | 批量导入改为 v4.9 3-flag (缺失 K+模式 / 插入 I / 副产物 M) 并真正传给 `analyze`; 保留完整序列文本; 删除旧多肽段勾选 |
+| 86 | analyze.py | `_gen_combo_multi_loss` 的 `seq_aa_counts` 参数从未使用; subset 按残基**种类**枚举, 不尊重重复个数 (序列只有 1 个 Gly 仍可能丢 2 个) | 有序列时改为按**位置**枚举 (`_enum_positional_subset_losses`), 天然尊重计数; 同组成按 `(name, mass)` 去重; 无序列才退回类型子集 |
+| 87 | analyze.py | 排序用的 `_candidate_component_count` 只数 `" + "`, 把 `-Lys -Fmoc -ivDde` 这样的 3 组分丢失误算成 1 个组分, 可能排到单组分正确答案前面; subset 还会同时产出 `-Leu, His` / `-His, Leu` 两种顺序 | 组分数同时统计 `" + "` / `" -"` / `", "`; subset 丢失名按残基名排序规范化 |
+| 88 | analyze.py | `applies_to` 过滤只能保证"某处有空位", 不能保证多个保护基不抢同一个位点: 只有 N 端的 GAG 仍会生成 `+Boc +Fmoc`; `-Lys + Boc` 在 Ac- 封端且 Lys 是唯一位点时也不应生成 | 新增 `_protection_sites` / `_sites_feasible`: 多保护基做小型回溯分配不同位点; 单 AA 组合先扣除缺失残基再判断; 描述标出锚点 |
+
+### 行为变更
+
+- 保护基候选的描述会标出对应残基位置 (如 `Boc residue（Lys2）`、
+  `ivDde 丢失（Lys2）`), 避免看到 +100.05 却不知道挂在哪个氨基酸上.
+- 保护基残留只在**空闲位点**存在时生成; 多保护基组合必须能分到**不同**残基位点
+  (例如只有 N 端的 GAG 不能同时 `+Boc +Fmoc`; GAGK 可以 Boc→Lys4、Fmoc→N 端).
+  组合候选的描述也会标出锚点 (如 `-Lys + Boc residue（Boc: N 端）`).
+- 默认缺失模式仍为 `subset` (面向 SPPS), GUI 新增「模式」下拉可切 `truncation`;
+  批量导入对话框同样支持.
+- 结果表默认勾选「只看匹配」; 本次 0 匹配时自动回退显示最近 30 个未匹配候选.
+- 候选数估算提前警告: >1,000 黄字, >10,000 红字.
+- `search_peptide_mod` / `search_peptide_two_mods` 保留为 API 兼容参数, 但不再生效.
+- `PEPTIDE_DBS`, `get_dict_stats`, `build_peptide_dict`, `_gen_combo_peptide_mod`,
+  `_gen_combo_peptide_two_mods`, `_peptide_allowed` 已删除.
+
+### 界面 / 代码审查 (v7.0 追加)
+
+- 主窗口改为按屏幕自适应 (本机 1536×960 → 1416×870); 旧版固定 1280×720
+  装不下输入面板 + 候选表 + 状态栏.
+- SPPS 页长说明 label 加 `wraplength` (原请求宽度 1906px, 会把窗口撑到屏幕外);
+  Treeview 容器 `grid_propagate(False)` + 横向滚动条, "全部"模式 1920px 列宽
+  不再反向撑大窗口.
+- 导出选择对话框: 先 pack 底部按钮再 pack 表格, 按钮不再被挤到右侧窄条.
+- `data.py` composition 反查改为一次读入 (旧实现每个 AA/修饰都重扫 CSV, 自检 O(N²)).
+- `analyze.py` `_protection_anchor` 复用 `_protection_sites`; `aa_counts` 改用 `Counter`.
+- `modifications.py` 去掉重复的 loss applies_to 循环.
+- `gui.py` 批量导入 defaults 直接 `dict(params)`; 候选数估算改用全部修饰数.
+- `unimod.py` 缺库/坏库只警告一次, 不再每次查询刷 stderr.
+- 未做的高风险重构: `analyze()` 281 行、`gui.py` 几个 100+ 行 builder;
+  功能稳定后再拆, 本次不改.
+
+### 测试
+
+- 新增 `tests/test_v7_0_features.py` (11 项): 肽字典移除 / 保护基单一真源 /
+  无保护基不出丢失 / 显式保护基才出丢失 / Fmoc 需自由 N 端 / 候选去重 /
+  subset 计数约束 / 批量导入参数生效 / 组分数分隔符 /
+  保护基锚点残基 / 多保护基位点互斥.
+- 更新 `test_sequence_filtering` (改测 `src/tof`, 去掉肽段用例, Fmoc 改为自由 N 端),
+  `test_dict_parity` / `test_load_csv` 计数 129 → 133, `test_v6_1` 无保护基序列更严格,
+  `test_protection_groups` / `test_v4_9` / `test_v4_5_integration` / `test_gui_smoke`
+  适配新默认; `test_gui_smoke` 新增「内容请求尺寸不超过屏幕」回归测试 (9/9).
+- 发版验收 (2026-11-18): **320/326 passed, 6 skipped (xlsm 缺 pywin32), 0 module load error**.
+- 低风险去重 (打包前): `data._iter_csv_rows()`, `input_resolver.resolve_sequence_or_mass()`,
+  `analyze._allowed_mods()`, `report._format_candidate()`.
+- backlog: [docs/REFACTOR_BACKLOG.md](REFACTOR_BACKLOG.md).
+
+### 发布 (2026-11-18)
+
+- 入口: `TOF-Impurity-v7.0.py`; spec: `TOF-Impurity-v7.0-onedir.spec`
+- 产物: `releases/v7.0-onedir/` (24M) + `releases/v7.0-onedir.zip` (10.3M, 990 项)
+- exe 冒烟: 启动 6s 存活; `_internal/data/modifications.csv` 含 133 条修饰
+- 本机无 UPX / strip 工具 → PyInstaller 打警告, 不影响产物
+
+### Phase 0 优化安全网 (2026-11-18)
+
+- 新增 `docs/ARCHITECTURE.md` (模块地图 / 数据流 / 扩展点 / 热点).
+- 新增 `docs/OPTIMIZATION_PLAN.md` (Phase 0~5 路线图 + 版本节奏).
+- 新增 `tests/test_golden.py` (12 项 v7.0 行为基线).
+- 新增 `scripts/benchmark.py` + `docs/benchmarks/v7.0.json`.
+- 全量验收: **332/338 passed, 6 skipped, 0 module load error**.
+- 基准发现: K=2/M=2 subset 约 **1.4s**, 热点是 `_gen_combo_multi_loss`
+  反复调用 `_protection_sites` / `_format_site_labels` (约 11 万次);
+  Phase 1 首要优化项 = 位点缓存 + mass 剪枝.
+
+### Phase 1 核心搜索拆分 (2026-11-18)
+
+- `analyze.py` **1201 → 305 行**; 新增 `src/tof/search/`:
+  `models` / `config` / `common` / `sequence` / `protection` / `generators` / `pipeline`.
+- `SearchConfig` 收拢 20 个搜索参数; `analyze()` 保留原签名 + 公开 API re-export.
+- 性能:
+  - `mod_combos` 按 mass 排序 + 二分剪枝, 每个 loss 只扫容差内组合;
+  - 每个 loss 预算一次保护基位点集合, 消除内层 11 万次 `_protection_sites`;
+  - K=2/M=2 subset: **~1.4s → ~35–50ms** (直接测量; benchmark 口径 ~120ms).
+- 行为不变: `tests/test_golden.py` 12/12; 目标模块全过.
+- 新基准: `docs/benchmarks/v7.0-after-phase1.json`.
+
+### Phase 2 GUI 模块化 (2026-11-18)
+
+- `gui.py` **2108 → 21 行**, 只做 `from .ui.app import App, main` + 兼容 re-export.
+- 新增 `src/tof/ui/`:
+  `app.py` / `analyze.py` / `spps.py` / `dialogs.py` / `widgets.py` / `constants.py`.
+- `ui/widgets.SearchControls` 统一主面板与批量导入的 3 flag + K/I/M + 模式控件.
+- `gui.py` 继续 re-export `messagebox` / `filedialog` / `ttk` / `_TREE_COLS` 等旧引用,
+  旧测试和外部 import 不需要改.
+- 验收: `test_gui_smoke 9/9`、`test_spps 39/39`、`test_v4_5_integration 31/31`、
+  `test_v6_0_features 12/12`; 全量 **332/338 passed, 6 skipped, 0 load error**.
+
+---
+
+## v6.3 (2026-11-18) — 伪脯未脱除 + EDT 清除剂加合物
+
+用户要求补充两类常见 SPPS 杂质. 仅改数据层 (`data/modifications.csv`), 不改解析逻辑;
+新增 6 条修饰 (123 → 129), 新增类别 `清除剂加合物` (12 → 13 类).
+
+| 类别 | 修饰名 | 质量 (Da) | composition | applies_to | 来源 / 机理 |
+| --- | --- | --- | --- | --- | --- |
+| 保护基残留 | `Pseudoproline (Me,MePro) residue` | 40.03132 | C:3;H:4 | Ser;Thr | 伪脯二肽 (ΨMe,MePro) TFA 开环不完全, 2,2-二甲基噁唑烷残留 (+C₃H₄) |
+| 清除剂加合物 | `EDT adduct on Ser/Thr (+EDT-H2O)` | 75.98055 | C:2;H:4;S:2;O:-1 | Ser;Thr | EDT 取代侧链羟基, 生成 -S-CH₂CH₂-SH (Unimod 200 / PSI-MOD 00553) |
+| 清除剂加合物 | `Cys-EDT mixed disulfide (+EDT-2H)` | 91.97546 | C:2;H:4;S:2 | Cys;Pen | EDT 与 Cys-SH 形成混合二硫键 -S-S-CH₂CH₂-SH (Yang +92) |
+| 清除剂加合物 | `Trp-EDT adduct (+EDT-2H)` | 91.97546 | C:2;H:4;S:2 | Trp | EDT 对 Trp 吲哚 C2/C3 亲电取代, 生成 -S-CH₂CH₂-SH (与 Cys-EDT 同质量; TCEP/MS-MS 区分) |
+| 清除剂加合物 | `Cys-EDT-tBu adduct` | 148.03810 | C:6;H:12;S:2 | Cys;Pen | 混合二硫键的自由 SH 捕获 tBu⁺, 生成 -S-S-CH₂CH₂-S-tBu (Yang +148) |
+| 清除剂加合物 | `Trp-EDT-TFA cyclic adduct` | 171.96283 | C:4;H:3;F:3;S:2 | Trp | EDT + TFA 形成环状二硫代缩醛阳离子, 进攻 Trp 吲哚 C2 (Sieber 1987; DeltaMass 172) |
+
+- 所有质量由 composition + `ATOMIC` 反推, `isotope_self_check` 警告 0.
+- 帮助: 新增 `docs/references/EDT_pseudoproline_impurities.md`, 帮助菜单
+  「EDT / 伪脯杂质机理...」可直接打开 (含质量、机理与来源).
+- 测试: `tests/test_load_csv.py` 新增 1 个断言函数; 计数断言 123/12 → 129/13.
+- 全量测试未跑 (按用户规则, 等统一验收).
+- 打包: `dist/TOF-Impurity-v6.3-onedir/` → `releases/v6.3-onedir/` (24M)
+  + `releases/v6.3-onedir.zip` (11M, 990 项).
+- 注: 上面的 onedir 包构建于追加 `Trp-EDT adduct (+EDT-2H)` 之前; 源码已含该条,
+  需重打包才会进入 exe.
+
+---
+
+## v6.2 (2026-11-12) — 保护基质量审计
+
+用户要求「全部使用公式值, 保留 5 位」并补齐常用保护基. 全部按
+`取代基分子式 − 1 个 H` + `ATOMIC` 单同位素重算, 并用厂商保护氨基酸分子式交叉验证.
+
+### 正确性问题清单
+
+| # | 模块 | 描述 | 修复 |
+| --- | --- | --- | --- |
+| 75 | modifications.py / data/modifications.csv | 4 个保护基质量错得较多: Pmc 194.1055 (少算 C5H8O2 级片段), Mtt 213.1154, Mmt 246.1049, Mob 108.0211 | Pmc **266.09774**, Mtt **256.12528**, Mmt **272.12019**, Mob **120.05755** |
+| 76 | 同上 | 5 个保护基有 0.01 Da 级抄写/精度错: Boc 100.0399, Pbf 252.0916, Tos 154.0191, Fmoc 222.0678, StBu 88.0354 | Boc **100.05246**, Pbf **252.08208**, Tos **154.00887**, Fmoc **222.06812**, StBu **88.03471** |
+| 77 | 同上 | C 端 `-NHCH3` 记成 14.0157 (错把 N-甲胺当甲酯); 新增的 Npys 首版多算 1 个 H | `-NHCH3` **13.03165**; Npys **153.98369** (Fmoc-Cys(Npys)-OH = C23H19N3O6S2 交叉验证) |
+| 78 | modifications.py / data.py | 修饰质量只保留 4 位; CSV 里描述含逗号未加引号 → 整份 CSV 加载失败回落 inline | 修饰/端基/保护基统一 **5 位**; 含逗号描述加双引号; 同位素自检按 5 位比较 |
+| 79 | analyze.py | 组合候选描述过长 (`组合: 缺失 1 个 AA (Lys) 同时伴随 …`), 且保护基丢失写作 `+Fmoc 丢失` 与 `-Lys` 符号不一致 | 组合类描述改为紧凑名称 (`-Lys -Fmoc -ivDde`); 「X 丢失」在组合中统一显示为 `-X`; 首残基整段丢失时保留 `（丢失 Fmoc-Lys(ivDde)-）` 提示 |
+| 80 | analyze.py / gui.py | K=2, M=2 时 `-Lys -Fmoc -ivDde` 消失: 缺失个数 K 按**精确值**枚举 (只搜 2 残基缺失), 而 M 是**上限**; 用户把 K 调大本意是放宽. 氨基酸插入 I 也是同样的精确语义 | 缺失 K 与插入 I 都改为**最多 N 个** (枚举 1..N), 与 M 语义一致; GUI 标签改 `K≤ / I≤ / M≤`; 候选数估算改 `Σ C(n,k)` |
+
+### 新增保护基 (17 项, 侧链 token 20 → 37)
+
+| Token | 质量 | Token | 质量 | Token | 质量 |
+| --- | --- | --- | --- | --- | --- |
+| OMpe | 84.09396 | Mtr | 212.05076 | Dmb | 150.06812 |
+| OEpe | 98.10962 | Mts | 182.04019 | Tmob | 180.07869 |
+| OAll | 40.03132 | Dnp | 166.00144 | Mbh | 226.09944 |
+| ODmab | 311.18864 | Bzl | 90.04698 | Npys | 153.98369 |
+| O1Ad | 134.10962 | ClTrt | 276.07064 | 2BrZ | 211.94731 |
+| | | Xan | 180.05755 | ClZ | 167.99782 |
+
+`Mpe` = 叔丁基的两个甲基换成乙基 (3-甲基-3-戊基), 写作 `Asp(OMpe)`; `Epe` 同理 (3-乙基-3-戊基).
+`ClTrt` / `2BrZ` 去掉了连字符 (括号内 `-` 是多项分隔符).
+
+### 复算核对
+
+- `H-Lys(Boc)-OH` = **246.1581** (旧 246.1455)
+- `Fmoc-Glu(ODmab)-OH` = **680.3099** = 厂商分子式 C40H44N2O8 ✔
+- `Fmoc-Cys(Npys)-OH` = **497.0716** = 厂商分子式 C23H19N3O6S2 ✔
+- 同位素自检 `[isotope]` 警告 **0** (顺带修正 Formylation (CHO) 28.0101 → **27.99491**, 原值误用平均原子量)
+
+### 本次范围外
+
+- `vba_src/peak_analyze/modConstants.bas` + `docs/XLSM_USER_GUIDE.md` 里的 xlsm 内置表仍为 4 位旧值
+  (独立工具, 需重建 xlsm, 本次不动)
+- `data/modifications.json` (v3.0 遗留, 代码不加载) / `impurity_dict.csv` (生成物) 未改
+
+### 发布 (2026-11-12)
+
+- `__version__ = "6.2"`; 新入口 `TOF-Impurity-v6.2.py` + spec `TOF-Impurity-v6.2-onedir.spec`
+- 验收: **311/317 passed, 6 skipped, 0 module load error**
+- 产物: `releases/v6.2-onedir/` (24 MB) + `releases/v6.2-onedir.zip` (11 MB);
+  源码包 `TOF-Impurity-v6.2-source.zip` (0.48 MB); exe 启动冒烟通过
+- 2026-11-12 追加: 组合描述精简 / `-X` 符号化 / K≤·I≤·M≤ 上限语义修好后**重新打包**
+  (上述 onedir 与源码包均为追加修复后的重建版)
+- 备份: `archive/2026-11-12-v6.2-release/`
+
+---
+
+## v6.1 (2026-11-12) — 端基与保护基丢失 (未发版, 未改版本号)
+
+### Bug / 问题清单
+
+| # | 模块 | 描述 | 修复 |
+|---|---|---|---|
+| 71 | parse.py / spps.py | 用户把 C 端酰胺写成 `-HN2` → `无法识别的残基: 'HN2'`; N 端 `NH2-` / `H2N-` (自由氨基等价写法) 也不认 | `-HN2` 只给提示 (`ensure_no_c_term_typo`, 不按酰胺解析); `N_TERM_PREFIXES` 增加 `NH2-` / `H2N-` |
+| 72 | modifications.py / data/modifications.csv | Dde 记成 146.0844、ivDde 记成 174.1157, 比实际取代基少算了原子 | Dde = **C10H12O2 = 164.0837**, ivDde = **C13H18O2 = 206.1307**; CSV 与 inline 两处同步 |
+| 73 | analyze.py | 杂质解析页看不到「丢失 Fmoc-Lys(ivDde)-」: 副产物只搜 M=1, 组合引擎拿不到序列上的保护基 | 所有保护基自动派生负质量「X 丢失」条目; 序列上下文 (N 端/侧链保护基 + 所属残基) 参与多缺失组合, 且不占 M 名额 → `-Lys -Fmoc -ivDde` (v6.2 起显示为符号形式) |
+| 74 | analyze.py | 只勾「缺失 1 个氨基酸」也冒出 2/3/4 肽候选: §2 肽段生成从 v4.2 起无条件执行, 不受 K / 勾选框控制 | v4.9 模式下只在显式 `search_peptide_mod` 时生成; legacy combo_mode 保持原行为 |
+
+### 数值核对 (2026-11-12)
+
+- 完整肽 `Fmoc-Lys(ivDde)-…-Tyr-NH2` = **3023.5197 Da** (修正 ivDde 后)
+- 截短肽 `NH2-Gly-…-Tyr-NH2` = **2467.2262 Da**
+- 实测 2468.226 / z=1 → 中性 2467.2187; Δ = **−556.3011**
+- 候选 `-(Fmoc 222.0678 + ivDde 206.1307 + Lys 128.09501)` = **−556.2935**, 偏差 −0.0076 ✔
+
+### 没改的
+
+- `data/modifications.json` (v3.0 遗留, 代码不加载) 与根目录 `impurity_dict.csv` (生成物)
+  仍保留旧值; 需要时重新生成, 不影响运行.
+- 未改版本号 / 未重新打包.
 
 ---
 
@@ -63,8 +621,10 @@
 
 - 版本号升 v6.0: `__init__.__version__` / GUI 标题 / About / 入口 `TOF-Impurity-v6.0.py` / spec `TOF-Impurity-v6.0-onedir.spec`
 - 备份: `archive/2026-10-31-v5.4-pre-v6.0/` (源码 + 数据 + 文档 + 测试 + spec + 入口 + releases/v5.4-onedir)
-- v6.0 onedir 产物**尚未打包** (用户未要求); 需要时执行
-  `python -m PyInstaller --clean TOF-Impurity-v6.0-onedir.spec`
+- v6.0 onedir 产物已打包 (2026-11-02): `releases/v6.0-onedir/` (24 MB) +
+  `releases/v6.0-onedir.zip` (11 MB); exe 启动冒烟通过 (进程保持运行).
+  构建时 `strip` 不在 PATH, PyInstaller 警告后继续, 产物正常.
+  重建命令: `python -m PyInstaller --clean TOF-Impurity-v6.0-onedir.spec`
 
 ### 教训 (沉淀到 checklist #33~#38)
 

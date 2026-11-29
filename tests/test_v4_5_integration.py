@@ -171,12 +171,14 @@ class TestSmartReuse(unittest.TestCase):
         self.app.var_charge.set("1")
         self.app.var_tol.set("0.5")  # 大容差产生更多候选
         self.app._on_analyze()
+        # v7.0: 默认只看匹配; 排序测试需要未匹配行, 手动取消勾选
+        self.app._var_filter_matched.set(False)
         self.assertGreater(len(self.app.tree.get_children()), 5)
 
         # 点 delta_m 列降序排
         self.app._sort_by("delta_m")
         # 记下当前顺序
-        before_filter = [self.app.tree.item(iid)["values"][3]
+        before_filter = [self.app.tree.item(iid)["values"][4]   # v8.2: delta_m 列
                          for iid in self.app.tree.get_children()]
 
         # 改筛选文本 (匹配一个常见字 "脱" = 脱水, 不一定有, 用空字符串验证流程也行)
@@ -184,7 +186,7 @@ class TestSmartReuse(unittest.TestCase):
         self.app._var_filter_text.set("ox")  # 匹配 Oxidation 类
         # _apply_filter 已自动触发 (trace_add)
 
-        after_filter = [self.app.tree.item(iid)["values"][3]
+        after_filter = [self.app.tree.item(iid)["values"][4]    # v8.2: delta_m 列
                         for iid in self.app.tree.get_children()]
         # delta_m 列降序 → 数值应单调递减 (允许相等)
         floats = [float(v.replace("+", "")) for v in after_filter]
@@ -355,7 +357,10 @@ class TestImportCallbacks(unittest.TestCase):
         """导入合法 CSV, results 增加."""
         self._write_csv("sequence,mz,charge\nGAG,205.10,1\nGAG,206.10,1\n")
         params = {"tolerance_da": 0.05, "tolerance_ppm": None,
-                  "search_flags": (True, False, False, False, False, False, False),
+                  "search_aa_loss": True, "aa_loss_count": 1,
+                  "aa_loss_mode": "subset",
+                  "search_aa_insertion": False, "aa_insertion_count": 1,
+                  "search_byproduct": True, "byproduct_max_count": 1,
                   "use_unimod": False}
         with patch("tof.gui.filedialog.askopenfilename", return_value=self.csv_path), \
              patch.object(self.app, "_show_import_params", return_value=params), \
@@ -392,7 +397,10 @@ class TestImportCallbacks(unittest.TestCase):
         """部分行失败 → 弹失败详情窗口."""
         self._write_csv("sequence,mz,charge\nGAG,205.10,1\nXXXBAD,206.10,1\n")
         params = {"tolerance_da": 0.05, "tolerance_ppm": None,
-                  "search_flags": (True, False, False, False, False, False, False),
+                  "search_aa_loss": True, "aa_loss_count": 1,
+                  "aa_loss_mode": "subset",
+                  "search_aa_insertion": False, "aa_insertion_count": 1,
+                  "search_byproduct": True, "byproduct_max_count": 1,
                   "use_unimod": False}
         with patch("tof.gui.filedialog.askopenfilename", return_value=self.csv_path), \
              patch.object(self.app, "_show_import_params", return_value=params), \

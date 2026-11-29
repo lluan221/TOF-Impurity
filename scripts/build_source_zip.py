@@ -6,7 +6,7 @@
 版本号自动从 src/tof/__init__.py 的 __version__ 读取, 不用手改.
 
 包内只放源码 / 数据 / 文档 / 测试 — 不含 build/ dist/ releases/ archive/ __pycache__.
-自检: 解压后 `python run_all_tests.py` 应与仓库一致 (本机 292/292).
+自检: 解压后 `python run_all_tests.py` 应与仓库一致 (本机 416/422).
 """
 import re
 import zipfile
@@ -34,7 +34,7 @@ DIRS = {
     "data": (".csv", ".db"),
     "scripts": (".py",),
     "tests": (".py",),
-    "docs": (".md",),
+    "docs": (".md", ".csv", ".ini"),
     "memory": (".md",),
     "vba_src": (".bas", ".cls", ".frm"),
 }

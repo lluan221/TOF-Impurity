@@ -1,11 +1,10 @@
 # ============================================================
 # TOF-Impurity .gitignore
-# Tracked scope (中等 tracked):
-#   src/ + data/*.csv + data/*.db + tests/ + docs/ + memory/ +
-#   入口 (TOF-Impurity-v5.1.py + v5.1.1.py + .spec) +
-#   peak_analyze.py + TOF-Parse.py + TOF-Report.py +
-#   当前 release (releases/v5.1.1-onedir/) + 前版本入口 (.spec 重建用) +
-#   项目文档 + scripts/ + peaks.csv
+# Tracked scope:
+#   src/ + data/*.csv + data/*.db + tests/ + docs/ + scripts/ +
+#   入口脚本 (TOF-Impurity-v*.py) + 打包 spec +
+#   peak_analyze.py + TOF-Parse.py + TOF-Report.py + peaks.csv
+# 构建产物 (releases/ dist/ build/) 与源码 zip 不进仓库, 用 GitHub Releases 分发.
 # ============================================================
 
 # Python
@@ -16,47 +15,15 @@ __pycache__/
 .pytest_cache/
 *.egg-info/
 
-# Build artifacts
+# Build artifacts / release packages
 build/
 dist/
+releases/
+/*.zip
 *.spec.bak
 
-# ============================================================
-# 历史 releases (v4.5~v5.0 + v4.2~v4.4) — 不进 git, 历史用 git tag 管理
-# ============================================================
-releases/v4.5-onedir/
-releases/v4.5-onedir.zip
-releases/v4.6-onedir/
-releases/v4.6-onedir.zip
-releases/v4.7-onedir/
-releases/v7-onedir.zip
-releases/v4.8-onedir/
-releases/v4.8-onedir.zip
-releases/v4.9-onedir/
-releases/v4.9-onedir.zip
-releases/v5.0-onedir/
-releases/v5.0-onedir.zip
-releases/v4.2/
-releases/v4.3/
-releases/v4.4/
-releases/v4.4.1-onedir/
-
-# 历史 zip (保留 v5.2-onedir/ 作为当前; 历史 zip 都忽略)
-releases/v5.1-onedir.zip
-releases/v5.1.1-onedir.zip
-releases/v5.2-onedir.zip
-
-# 历史完整 onedir (仅 v5.2-onedir/ 进 git 作为 current; v5.1.x-onedir/ 视为历史产物)
-releases/v5.1-onedir/
-releases/v5.1.1-onedir/
-
-# ============================================================
-# 远古 releases (v3.2~v4.1) — 已删 (中等清理)
-# ============================================================
-releases/v3.2-combined/
-releases/v3.3-dual-exe/
-releases/v4.0/
-releases/v4.1/
+# 本地分析输出 / 日志
+output/
 
 # ============================================================
 # 旧入口脚本 (v3.0~v5.0) — 已删 (中等清理)

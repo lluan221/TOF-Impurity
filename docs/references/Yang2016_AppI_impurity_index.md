@@ -161,6 +161,7 @@ TOF-Impurity 已覆盖的杂质 (按本表 amu 倒查命中):
 | +32 | His +2O (double) | +31.99 | +0.01 |
 | +34 | Tyr chlorination (+Cl-H) | +33.96 | +0.04 |
 | +40 | Allyl residue | +40.03 | +0.03 |
+| +40 | Pseudoproline (Me,MePro) residue | +40.03132 | +0.03 |
 | +42 | Ac (Acetylation) | +42.01 | +0.01 |
 | +42 | Propyl residue | +42.05 | +0.05 |
 | +44 | PEG-1 adduct | +44.03 | +0.01 |
@@ -169,16 +170,21 @@ TOF-Impurity 已覆盖的杂质 (按本表 amu 倒查命中):
 | +67 | Piperidine amide (Asp/Glu) | +67.08 | +0.08 |
 | +71 | Acm residue | +71.04 | +0.04 |
 | +71 | NN-Dimethylcarbamylation | +71.04 | +0.04 |
+| +76 | EDT adduct on Ser/Thr (+EDT-H₂O) | +75.98055 | -0.02 |
 | +80 | Phosphorylation (+HPO₃) | +79.97 | +0.03 |
 | +90 | Benzylation (+Bn) | +90.05 | +0.05 |
 | +90 | C-OBzl | +90.05 | +0.05 |
+| +92 | Cys-EDT mixed disulfide | +91.97546 | -0.02 |
+| +92 | Trp-EDT adduct (同质量, 不同位点) | +91.97546 | -0.02 |
 | +96 | TFA covalent modification (+CF₃CO) | +95.98 | +0.02 |
 | +146 | Dde residue | +146.08 | +0.08 |
+| +148 | Cys-EDT-tBu adduct | +148.03810 | +0.04 |
+| +172 | Trp-EDT-TFA cyclic adduct | +171.96283 | -0.04 |
 | +242 | Trt residue | +242.11 | +0.11 |
 | +252 | Pbf residue | +252.09 | +0.09 |
 
-未覆盖 (Yang 有, TOF-Impurity 暂无): -98/-80/-48/-32/-26/-20/-16/+12/+15/+25/+26/+41/+51/+74/+76/+92/+98/+106/+117/+126/+148/+163/+172/+178/+202/+265
-共 26 项, 多为 linker / DODT / Pal / HOOBt-azidobenzoyl 等限定合成体系,
+未覆盖 (Yang 有, TOF-Impurity 暂无): -98/-80/-48/-32/-26/-20/-16/+12/+15/+25/+26/+41/+51/+74/+98/+106/+117/+126/+163/+178/+202/+265
+共 22 项, 多为 linker / DODT / Pal / HOOBt-azidobenzoyl 等限定合成体系,
 或元素质量对不上 Yang 整数 amu (Yang 用 1 位有效数字四舍五入).
 
 ---

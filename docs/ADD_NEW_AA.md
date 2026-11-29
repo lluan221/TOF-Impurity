@@ -23,23 +23,20 @@
 data/amino_acids.csv            ← 唯一源数据 (你改这)
         │  import 时加载
         ▼
-AMINO_ACID_RESIDUE / NONSTD_RESIDUE   (29 个残基)
+AMINO_ACID_RESIDUE / NONSTD_RESIDUE   (39 个残基)
         │  import 时构建
         ▼
 AA_1TO3                              (22 个 1-letter 码映射)
-        │  import 时构建
-        ▼
-PEPTIDE_DBS                          (2/3/4 肽组合字典, 用于快解析)
 ```
 
 每一步都是 import 时按 CSV **当场重算**. 改 CSV → 重启 exe → 全部生效.
+(v7.0 起删除了 2/3/4 肽组合字典 `PEPTIDE_DBS` — 多残基缺失/插入由 K/I 即时计算.)
 
 | 字典 | 文件 | 触发重建 |
 |---|---|---|
 | `AMINO_ACID_RESIDUE` | `src/tof/data.py` | import `src.tof` |
 | `NONSTD_RESIDUE` | `src/tof/data.py` | 同上 |
 | `AA_1TO3` | `src/tof/data.py` | 同上 (不变, 已存在的 1-letter 码不动) |
-| `PEPTIDE_DBS` | `src/tof/data.py` | 同上 (新增残基会参与所有组合) |
 
 > 如果设置了环境变量 `TOF_DATA_FORCE_INLINE=1`, 跳过 CSV 直接用 `src/tof/residues.py` 里的硬编码字典. **该模式下需要在 residues.py 里同步加**. (普通用户用不到.)
 
@@ -149,10 +146,10 @@ python TOF-Impurity-v4.4.py
 存为 `scripts/validate_new_aa.py` (也可直接放临时位置跑):
 
 ```python
-"""添加新 AA 后, 验证 CSV / composition / mass / peptide DB 一致."""
+"""添加新 AA 后, 验证 CSV / composition / mass / 序列计算一致."""
 from src.tof.data import _init_data_layer
 from src.tof.residues import (
-    AMINO_ACID_RESIDUE, NONSTD_RESIDUE, AA_1TO3, PEPTIDE_DBS,
+    AMINO_ACID_RESIDUE, NONSTD_RESIDUE, AA_1TO3,
 )
 from src.tof.constants import ATOMIC
 
@@ -161,7 +158,6 @@ _init_data_layer()
 print(f"标准 AA: {len(AMINO_ACID_RESIDUE)}")
 print(f"非标 AA: {len(NONSTD_RESIDUE)}")
 print(f"1-letter: {len(AA_1TO3)}")
-print(f"2/3/4 肽组合 (合计): {sum(len(d) for d in PEPTIDE_DBS.values())}")
 
 # 把要验证的残基码改成刚加的
 new_aa = "Hyp"
@@ -259,8 +255,9 @@ A: 残基数据上 D 和 L 质量一样, mass 直接抄 L 的. 如果要在 name
 **Q: 同位素标记得多少位?**
 A: 5 位. 与 [src/tof/constants.py](../src/tof/constants.py) 原子量表精度一致. 多写无害, 但低于 5 位会触发自检警告.
 
-**Q: 添加后 PEPTIDE_DBS 没包含新 AA 的组合?**
-A: 不可能. PEPTIDE_DBS 在 `_init_data_layer` 里基于**当前所有残基**全量重建, 不存在缓存. 重启程序即生效.
+**Q: 添加后为什么没有 2/3/4 肽组合字典了?**
+A: v7.0 已删除 `PEPTIDE_DBS`. 多残基缺失/插入现在由 K/I 数字设置按序列**即时计算**,
+不再预建 12 万条组合字典. 新 AA 会自动参与 `_PEPTIDE_VOCAB` (3-letter 拼接解析) 和 K/I 搜索.
 
 ---
 

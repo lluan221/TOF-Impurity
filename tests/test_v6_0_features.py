@@ -9,7 +9,6 @@
 6. 批量导入参数对话框按内容高度打开, 底部按钮不被裁 (#68)
 7. data 层: applies_to 空格容错 + forced inline 完整还原
 """
-import os
 import sys
 import tkinter as tk
 from pathlib import Path
@@ -53,7 +52,7 @@ def test_free_suppresses_auto_protection():
     res = spps_cycles("H-Gly-Phe-Leu-Lys(Free)-OH")
     assert res.cycles[0].protections == ("Free",)
     _assert_close(res.cycles[0].mass_intermediate - res.cycles[0].mass_bare,
-                  222.0678, msg="Free intermediate-fmoc")
+                  222.06812, msg="Free intermediate-fmoc")
 
 
 def test_format_sequence_free_override():
@@ -142,7 +141,7 @@ def test_gui_clear_protection_writes_free():
         res = app._spps_result
         assert res.cycles[0].protections == ("Free",)
         _assert_close(res.cycles[0].mass_intermediate - res.cycles[0].mass_bare,
-                      222.0678, msg="GUI clear protection")
+                      222.06812, msg="GUI clear protection")
     finally:
         app.destroy()
 
@@ -151,6 +150,7 @@ def test_gui_fill_side_chain_matches_bare_mass():
     from tof.gui import App
     app = App()
     try:
+        app.var_spps_side_mode.set("预装（整段）")
         app.var_spps_seq.set("H-Lys(AEEA-gGlu)-Phe-OH")
         app._spps_on_calc()
         app._spps_fill_to_main(app.spps_tree.get_children()[1])
@@ -195,6 +195,7 @@ def test_gui_occupied_side_chain_gets_no_protection_candidates():
     try:
         app.notebook.select(1)
         app.update()
+        app.var_spps_side_mode.set("预装（整段）")
         app.var_spps_seq.set("H-Lys(AEEA-gGlu)-Phe-OH")
         app._spps_on_calc()
         app.update()
@@ -219,26 +220,16 @@ def test_applies_to_strips_whitespace():
     assert _parse_applies_to("") == []
 
 
-def test_force_inline_at_runtime_restores_tables():
-    """运行期强制 inline 必须真正还原, 不能只改 source 标签."""
+def test_reinit_restores_csv_tables():
+    """重新 _init_data_layer() 应从 CSV 重建表, 清掉运行期手工加入的条目."""
     import tof.data as D
     from tof import AMINO_ACID_RESIDUE, MODIFICATIONS
 
     AMINO_ACID_RESIDUE["FakeAA"] = 1.0
     MODIFICATIONS.setdefault("临时类别", {})["X"] = 1.0
-    old_env = os.environ.get("TOF_DATA_FORCE_INLINE")
-    os.environ["TOF_DATA_FORCE_INLINE"] = "1"
-    try:
-        D._init_data_layer()
-        assert D._DATA_LAYER_SOURCE == "inline (forced)"
-        assert "FakeAA" not in AMINO_ACID_RESIDUE
-        assert "临时类别" not in MODIFICATIONS
-    finally:
-        if old_env is None:
-            os.environ.pop("TOF_DATA_FORCE_INLINE", None)
-        else:
-            os.environ["TOF_DATA_FORCE_INLINE"] = old_env
-        D._init_data_layer()   # 恢复 CSV 态, 不影响后续测试
+    D._init_data_layer()
+    assert "FakeAA" not in AMINO_ACID_RESIDUE
+    assert "临时类别" not in MODIFICATIONS
 
 
 if __name__ == "__main__":

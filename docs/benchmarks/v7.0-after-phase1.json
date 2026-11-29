@@ -1,0 +1,25 @@
+{
+  "version": "7.0",
+  "python": "3.14.4",
+  "platform": "win32",
+  "timings_ms": {
+    "import_tof": 174.422,
+    "gui_app_create_destroy": 441.775,
+    "analyze_default": 4.483,
+    "analyze_k2m2_subset": 121.066,
+    "analyze_k3m2_truncation": 76.944,
+    "spps_12_residues": 0.258,
+    "batch_10_rows": 24.502
+  },
+  "counts": {
+    "default_candidates": 58,
+    "default_matched": 1,
+    "k2m2_candidates": 365,
+    "k2m2_matched": 266,
+    "k3m2_truncation_matched": 13,
+    "spps_cycles": 12,
+    "batch_rows": 10,
+    "batch_failures": 0,
+    "gag_mass": 203.0906
+  }
+}

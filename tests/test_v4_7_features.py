@@ -13,7 +13,7 @@ from tof import (
     _gen_combo_multi_loss,
     analyze,
 )
-from tof.analyze import _sequence_aa_counts, _sequence_ordered_components
+from tof.analyze import _sequence_ordered_components
 
 
 def test_truncation_basic_match():
@@ -25,7 +25,6 @@ def test_truncation_basic_match():
         delta_m=delta_m, eff_tol=0.05,
         loss_count=2, loss_mode="truncation",
         mod_count=0,
-        seq_aa_counts=_sequence_aa_counts("GAG"),
         seq_aa_set=tof._sequence_aa_set("GAG"),
         seq_ordered=_sequence_ordered_components("GAG"),
     )
@@ -46,7 +45,6 @@ def test_subset_combo_2_of_3():
         delta_m=delta_m, eff_tol=0.05,
         loss_count=2, loss_mode="subset",
         mod_count=0,
-        seq_aa_counts=_sequence_aa_counts("GAG"),
         seq_aa_set=tof._sequence_aa_set("GAG"),
     )
     assert len(out) == 1
@@ -65,7 +63,6 @@ def test_truncation_with_one_mod():
         delta_m=delta_m, eff_tol=0.05,
         loss_count=2, loss_mode="truncation",
         mod_count=1,
-        seq_aa_counts=_sequence_aa_counts("GAG"),
         seq_aa_set=tof._sequence_aa_set("GAG"),
         seq_ordered=_sequence_ordered_components("GAG"),
     )
@@ -149,7 +146,6 @@ def test_nonstd_residue_in_seq_usable():
         delta_m=delta_m, eff_tol=0.05,
         loss_count=2, loss_mode="subset",
         mod_count=0,
-        seq_aa_counts=_sequence_aa_counts("CitAla"),
         seq_aa_set=tof._sequence_aa_set("CitAla"),
     )
     assert len(out) >= 1

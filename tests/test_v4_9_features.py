@@ -124,10 +124,12 @@ def test_v4_9_analyze_aa_loss_only():
         search_aa_loss=True, search_aa_insertion=False, search_byproduct=False,
         aa_loss_count=1, aa_loss_mode="subset",
     )
-    cats = {c.category for c in r.candidates}
-    assert any(c.startswith("组合修饰") for c in cats), (
-        f"应触发 combo 候选, got cats={cats}, "
-        f"matched_cats={[c.category for c in r.candidates if c.matched]}"
+    # v7.0: -Gly 与单 AA 缺失同 name+mass → 去重后保留单 AA 缺失条目.
+    # 关键是 search_aa_loss=True 必须产生 -Gly 命中, 而不是强制保留重复 combo 行.
+    hits = [c for c in r.matched() if c.name == "-Gly"]
+    assert hits, (
+        f"应命中 -Gly, got matched={[c.name for c in r.matched()]}, "
+        f"cats={ {c.category for c in r.candidates} }"
     )
 
 
@@ -163,7 +165,7 @@ def test_v4_9_analyze_loss_plus_byproduct_combination():
     leu = 113.08406
     lys = 128.09496
     theo = gly + leu + lys + 18.01056  # GLK
-    delta_target = -(gly + lys) + 100.0399  # -GK + Boc
+    delta_target = -(gly + lys) + 100.05246  # -GK + Boc
     mz = (theo + delta_target) + 1.00728
     r = analyze(
         theoretical_mass=theo, observed_mz=mz, charge=1,
@@ -285,11 +287,9 @@ def test_legacy_7flags_still_works():
         theoretical_mass=200.0, observed_mz=201.0, charge=1,
         tolerance_da=0.05,
         search_single_aa_mod=True,
-        search_peptide_mod=False,
         search_multi_mod_k2=False,
         search_multi_mod_k3=False,
         search_two_aa=False,
-        search_peptide_two_mods=False,
         search_multi_loss=False,
     )
     cats = {c.category for c in r.candidates}

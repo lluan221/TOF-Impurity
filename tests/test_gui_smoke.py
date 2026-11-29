@@ -21,7 +21,7 @@ def test_app_can_be_instantiated_and_destroyed():
     """App 能实例化 + 不崩 + 销毁."""
     app = App()
     try:
-        assert app.title().startswith("TOF-Impurity v6.0")
+        assert app.title().startswith("TOF-Impurity v")
         # Treeview 已建, 列数 = _TREE_COLS 长度
         assert len(app.tree["columns"]) >= 5
     finally:
@@ -149,17 +149,35 @@ def test_sort_by_column_changes_order():
         app.var_charge.set("1")
         app.var_tol.set("0.5")
         app._on_analyze()
+        # v7.0: 默认只看匹配; 排序测试需要未匹配行, 手动取消勾选
+        app._var_filter_matched.set(False)
         # 第一次 sort_by → DESC, 第二次 → ASC
         app._sort_by("deviation")
-        desc_deltas = [app.tree.item(i)["values"][3]
+        desc_deltas = [app.tree.item(i)["values"][5]   # v8.2: deviation 列
                        for i in app.tree.get_children()]
         app._sort_by("deviation")
-        asc_deltas = [app.tree.item(i)["values"][3]
+        asc_deltas = [app.tree.item(i)["values"][5]    # v8.2: deviation 列
                       for i in app.tree.get_children()]
         # 升降序结果应不同 (排除只有 1 行的退化情况)
         assert len(desc_deltas) > 1, "需要至少 2 行才能验证排序"
         assert desc_deltas != asc_deltas, \
             f"DESC 与 ASC 应不同: desc={desc_deltas}\nasc={asc_deltas}"
+    finally:
+        app.destroy()
+
+
+def test_window_fits_requested_content():
+    """v7.0: 默认窗口必须装得下请求尺寸 (回归: SPPS 长标签曾把窗口撑到 1942px)."""
+    app = App()
+    try:
+        app.update()
+        # 内容请求尺寸不能超过屏幕 (旧 SPPS 标签曾请求 1942px)
+        assert app.winfo_reqwidth() <= app.winfo_screenwidth(), \
+            f"内容宽 {app.winfo_reqwidth()} > 屏幕宽 {app.winfo_screenwidth()}"
+        assert app.winfo_reqheight() <= app.winfo_screenheight(), \
+            f"内容高 {app.winfo_reqheight()} > 屏幕高 {app.winfo_screenheight()}"
+        assert app.winfo_width() <= app.winfo_screenwidth()
+        assert app.winfo_height() <= app.winfo_screenheight()
     finally:
         app.destroy()
 
@@ -187,6 +205,33 @@ def test_invalid_input_shows_error_no_crash():
         app.destroy()
 
 
+def test_reverse_example_button():
+    """FIO 反向比对: 「载入示例」一键跑出 9 行."""
+    app = App()
+    try:
+        app._on_reverse_load_example()
+        assert len(app.rev_tree.get_children()) == 9
+    finally:
+        app.destroy()
+
+
+def test_reverse_tab_runs():
+    """FIO 反向比对页: 示例序列 + 示例峰 → Treeview 有 9 行."""
+    app = App()
+    try:
+        app.rev_var_seq.set(
+            "H-Gly-Ala-Lys(Boc)-Ser-Thr(tBu)-Gly-Arg(Pbf)-NH2")
+        app.rev_var_cycle.set("5")
+        app.rev_var_capped.set("2,4")
+        text = (ROOT / "docs" / "fio_template"
+                / "peaks_example.csv").read_text(encoding="utf-8")
+        app.rev_peak_text.insert("1.0", text)
+        app._on_reverse_run()
+        assert len(app.rev_tree.get_children()) == 9
+    finally:
+        app.destroy()
+
+
 # ============================================================
 # 入口
 # ============================================================
@@ -200,7 +245,10 @@ if __name__ == "__main__":
         test_parse_seq_or_mass_bad,
         test_full_analyze_flow_fills_treeview,
         test_sort_by_column_changes_order,
+        test_window_fits_requested_content,
         test_invalid_input_shows_error_no_crash,
+        test_reverse_tab_runs,
+        test_reverse_example_button,
     ]
     failed = 0
     for fn in tests:

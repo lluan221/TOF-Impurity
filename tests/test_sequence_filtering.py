@@ -1,22 +1,20 @@
-"""测试序列感知过滤 (seq_aa_set).
+"""测试序列感知过滤 (seq_aa_set / 保护基上下文).
 
 运行: python tests/test_sequence_filtering.py
 """
-import importlib.util
 import sys
 import time
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
-MODULE_FILE = ROOT / "TOF-Impurity-v3.0.py"
+sys.path.insert(0, str(ROOT / "src"))
+
+import tof  # noqa: E402
 
 
 def _load_module():
-    spec = importlib.util.spec_from_file_location("tof_seq_test", str(MODULE_FILE))
-    mod = importlib.util.module_from_spec(spec)
-    sys.modules["tof_seq_test"] = mod
-    spec.loader.exec_module(mod)
-    return mod
+    """v7.0: 直接测 src/tof 包 (旧版加载 TOF-Impurity-v3.0.py, 测不到当前代码)."""
+    return tof
 
 
 # ============================================================
@@ -137,23 +135,19 @@ def test_modification_keeps_non_specific():
     assert _has(r.candidates, "Ac (Acetylation)"), "Ac should remain"
 
 
-def test_modification_excludes_fmoc_without_lys():
-    """Fmoc residue 现在 applies_to=[Lys,His,Cys]; AWLG (无) 应排除."""
+def test_modification_fmoc_requires_free_nterm():
+    """v7.0: Fmoc 是 N 端保护基 — N 端自由时出现, N 端已被 Ac- 封端时排除."""
     m = _load_module()
-    r = m.analyze(theoretical_mass=445.0, observed_mz=503.0,
-                  charge=1, tolerance_da=0.05, sequence="AWLG")
-    fmoc = [c for c in r.candidates if "Fmoc residue" in c.name]
-    assert fmoc == [], \
-        f"Fmoc residue should be excluded for AWLG (no Lys/His/Cys): {fmoc}"
+    free = m.analyze(theoretical_mass=445.0, observed_mz=503.0,
+                     charge=1, tolerance_da=0.05, sequence="AWLG")
+    assert any("Fmoc residue" in c.name for c in free.candidates), \
+        "Fmoc residue should be present for a free N-terminus"
 
-
-def test_modification_keeps_fmoc_with_lys():
-    """序列含 Lys 时, Fmoc residue 应保留."""
-    m = _load_module()
-    r = m.analyze(theoretical_mass=445.0, observed_mz=503.0,
-                  charge=1, tolerance_da=0.05, sequence="K")
-    fmoc = [c for c in r.candidates if "Fmoc residue" in c.name]
-    assert fmoc, "Fmoc residue should be present for sequence with Lys"
+    blocked = m.analyze(theoretical_mass=445.0, observed_mz=503.0,
+                        charge=1, tolerance_da=0.05,
+                        sequence="Ac-Ala-Trp-Leu-Gly-OH")
+    assert not any("Fmoc residue" in c.name for c in blocked.candidates), \
+        "Fmoc residue should be excluded when N-terminus is already acetylated"
 
 
 def test_modification_keeps_oxidation_for_trp():
@@ -176,43 +170,7 @@ def test_modification_keeps_terminal_mods():
 
 
 # ============================================================
-# 4. 肽段过滤
-# ============================================================
-
-def test_peptide_only_uses_seq_aas():
-    """肽段 (±) 必须全部由序列 AA 组成."""
-    m = _load_module()
-    # AWLG (no Cys). 任何含 Cys 的 2/3/4 肽不应出现
-    r = m.analyze(theoretical_mass=445.0, observed_mz=503.0,
-                  charge=1, tolerance_da=0.05, sequence="AWLG")
-    cys_peptides = [c for c in r.candidates
-                    if ("Cys" in c.name) and ("肽" in c.category)]
-    assert cys_peptides == [], \
-        f"Cys-containing peptides should be excluded: {cys_peptides[:3]}"
-
-
-def test_peptide_2mers_awlg():
-    """AWLG 序列下, 2 肽应只包含 A/W/L/G 的组合."""
-    m = _load_module()
-    r = m.analyze(theoretical_mass=445.0, observed_mz=503.0,
-                  charge=1, tolerance_da=0.05, sequence="AWLG")
-    valid_2mers = {
-        "Ala, Ala", "Ala, Trp", "Ala, Leu", "Ala, Gly",
-        "Trp, Ala", "Trp, Trp", "Trp, Leu", "Trp, Gly",
-        "Leu, Ala", "Leu, Trp", "Leu, Leu", "Leu, Gly",
-        "Gly, Ala", "Gly, Trp", "Gly, Leu", "Gly, Gly",
-    }
-    pep_2mer_added = [c for c in r.candidates
-                      if c.category == "2肽-添加" and c.name.startswith("+")]
-    for c in pep_2mer_added:
-        # name 是 "+Ala, Trp" 格式
-        pep_part = c.name[1:]  # 去掉 +
-        assert pep_part in valid_2mers, \
-            f"2-mer {pep_part} should not be in AWLG candidates"
-
-
-# ============================================================
-# 5. 2 AA 异号
+# 4. 2 AA 异号
 # ============================================================
 
 def test_two_aa_strict():
@@ -293,7 +251,7 @@ def test_sort_component_count_priority():
         # First should have fewer components than last
         first = matched[0]
         last = matched[-1]
-        from tof_seq_test import _candidate_component_count
+        from tof.analyze import _candidate_component_count
         first_cc = _candidate_component_count(first)
         last_cc = _candidate_component_count(last)
         assert first_cc <= last_cc, \
@@ -390,14 +348,10 @@ if __name__ == "__main__":
         # 3. 修饰
         test_modification_excludes_non_applicable,
         test_modification_keeps_non_specific,
-        test_modification_excludes_fmoc_without_lys,
-        test_modification_keeps_fmoc_with_lys,
+        test_modification_fmoc_requires_free_nterm,
         test_modification_keeps_oxidation_for_trp,
         test_modification_keeps_terminal_mods,
-        # 4. 肽段
-        test_peptide_only_uses_seq_aas,
-        test_peptide_2mers_awlg,
-        # 5. 2 AA 异号
+        # 4. 2 AA 异号
         test_two_aa_strict,
         test_two_aa_excludes_non_seq,
         # 6. 组合

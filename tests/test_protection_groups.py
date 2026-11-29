@@ -7,8 +7,6 @@ v5.1 适配: 项目入口从 v3.0 单文件迁移到 src/tof/ 包, 用 import to
 - Alloc- mass 在 v4.6 修正: 56.0262 (v3.0 旧值, 仅 N-烯丙基残基) → 84.0211 (完整保护基)
   详见 docs/v4_5_CHANGELOG.md v4.6 节
 """
-import importlib
-import os
 import sys
 from pathlib import Path
 
@@ -21,12 +19,14 @@ if str(SRC) not in sys.path:
 
 
 def _reload():
-    """重置 + 重新加载 tof 包 (避免 env var 残留 + 模块缓存)."""
-    for mod_name in [m for m in sys.modules if m == "tof" or m.startswith("tof.")]:
-        del sys.modules[mod_name]
-    if "TOF_DATA_FORCE_INLINE" in os.environ:
-        del os.environ["TOF_DATA_FORCE_INLINE"]
-    return importlib.import_module("tof")
+    """重置数据层 (CSV) 并返回当前 tof 包.
+
+    v8.3 起不再删除/重导 tof.* 模块: 那会生成新的 module 对象, 让其它测试
+    顶层 import 的引用变 stale. `_init_data_layer()` 原地刷新所有表即可.
+    """
+    import tof
+    tof.data._init_data_layer()
+    return tof
 
 
 def _has(candidates, substring):
@@ -96,9 +96,9 @@ def test_side_chain_boc_on_lys():
     m = _reload()
     cs = m.parse_complex_sequence("H-Lys(Boc)-OH")
     assert 0 in cs.side_protection
-    assert cs.side_protection[0] == [("Boc", 100.0399)]
-    # Lys(128.0950) + Boc(100.0399) + H2O(18.0106) = 246.1455
-    assert abs(cs.total_mass - 246.1455) < 1e-3, f"got {cs.total_mass}"
+    assert cs.side_protection[0] == [("Boc", 100.05246)]
+    # Lys(128.0950) + Boc(100.05246) + H2O(18.0106) = 246.1581
+    assert abs(cs.total_mass - 246.1581) < 1e-3, f"got {cs.total_mass}"
 
 
 def test_side_chain_tbu_on_tyr():
@@ -113,25 +113,25 @@ def test_side_chain_trt_on_cys():
     """Cys(Trt) 应正确解析."""
     m = _reload()
     cs = m.parse_complex_sequence("H-Cys(Trt)-OH")
-    # Cys(103.0091) + Trt(242.1096) + H2O(18.0106) = 363.1293
-    assert abs(cs.total_mass - 363.1293) < 1e-3, f"got {cs.total_mass}"
+    # Cys(103.0091) + Trt(242.10962) + H2O(18.0106) = 363.1294
+    assert abs(cs.total_mass - 363.1294) < 1e-3, f"got {cs.total_mass}"
 
 
 def test_side_chain_stbu_on_cys():
     """Cys(StBu) 应正确解析 (StBu 是 Cys 的常见硫保护基)."""
     m = _reload()
     cs = m.parse_complex_sequence("H-Cys(StBu)-OH")
-    # Cys(103.0091) + StBu(88.0354) + H2O(18.0106) = 209.0551
-    assert abs(cs.total_mass - 209.0551) < 1e-3, f"got {cs.total_mass}"
+    # Cys(103.0091) + StBu(88.03471) + H2O(18.0106) = 209.0545
+    assert abs(cs.total_mass - 209.0545) < 1e-3, f"got {cs.total_mass}"
 
 
 def test_side_chain_multiple_prot_groups():
     """同一残基上挂多个保护基: Cys(Trt-StBu)."""
     m = _reload()
     cs = m.parse_complex_sequence("H-Cys(Trt-StBu)-OH")
-    assert cs.side_protection[0] == [("Trt", 242.1096), ("StBu", 88.0354)]
+    assert cs.side_protection[0] == [("Trt", 242.10962), ("StBu", 88.03471)]
     # Cys + Trt + StBu + H2O
-    expected = 103.0091 + 242.1096 + 88.0354 + 18.0106
+    expected = 103.0091 + 242.10962 + 88.03471 + 18.0106
     assert abs(cs.total_mass - expected) < 1e-3, \
         f"got {cs.total_mass}, expected {expected}"
 
@@ -141,9 +141,9 @@ def test_side_chain_mixed_prot_and_residue():
     m = _reload()
     cs = m.parse_complex_sequence("H-Lys(AEEA-Boc)-OH")
     assert cs.side_chains[0] == ["AEEA"]
-    assert cs.side_protection[0] == [("Boc", 100.0399)]
-    # Lys(128.0950) + AEEA(145.0739) + Boc(100.0399) + H2O(18.0106)
-    expected = 128.0950 + 145.0739 + 100.0399 + 18.0106
+    assert cs.side_protection[0] == [("Boc", 100.05246)]
+    # Lys(128.0950) + AEEA(145.0739) + Boc(100.05246) + H2O(18.0106)
+    expected = 128.0950 + 145.0739 + 100.05246 + 18.0106
     assert abs(cs.total_mass - expected) < 1e-3, f"got {cs.total_mass}"
 
 
@@ -151,11 +151,11 @@ def test_side_chain_prot_in_long_sequence():
     """长链中段挂保护基: H-Gly-Aib-Lys(Boc)-Asp-NH2."""
     m = _reload()
     cs = m.parse_complex_sequence("H-Gly-Aib-Lys(Boc)-Asp-NH2")
-    assert cs.main_chain == ["Tyr", "Aib", "Lys", "Asp"]
-    assert 2 in cs.side_protection and cs.side_protection[2] == [("Boc", 100.0399)]
+    assert cs.main_chain == ["Gly", "Aib", "Lys", "Asp"]
+    assert 2 in cs.side_protection and cs.side_protection[2] == [("Boc", 100.05246)]
     # 手算
-    expected = (163.0633 + 85.0527 + 128.0950 + 115.0269
-                + 100.0399 + 18.0106 + (-0.9841))
+    expected = (57.0215 + 85.0527 + 128.0950 + 115.0269
+                + 100.05246 + 18.0106 + (-0.98401))
     assert abs(cs.total_mass - expected) < 1e-3, f"got {cs.total_mass}"
 
 
@@ -163,14 +163,14 @@ def test_side_chain_pbf_on_arg():
     """Arg(Pbf) 应正确解析 (Arg 胍基保护)."""
     m = _reload()
     cs = m.parse_complex_sequence("H-Arg(Pbf)-OH")
-    assert cs.side_protection[0] == [("Pbf", 252.0916)]
+    assert cs.side_protection[0] == [("Pbf", 252.08208)]
 
 
 def test_side_chain_dde_on_lys():
     """Lys(Dde) 应正确解析."""
     m = _reload()
     cs = m.parse_complex_sequence("H-Lys(Dde)-OH")
-    assert cs.side_protection[0] == [("Dde", 146.0844)]
+    assert cs.side_protection[0] == [("Dde", 164.08378)]
 
 
 def test_side_chain_unknown_prot_rejected():
@@ -197,8 +197,8 @@ def test_side_chain_otbu_on_glu():
     cs = m.parse_complex_sequence("H-Glu(OtBu)-OH")
     assert cs.main_chain == ["Glu"]
     assert 0 in cs.side_protection
-    assert cs.side_protection[0] == [("OtBu", 56.0626)]
-    # Glu(129.0426) + OtBu(56.0626) + H2O(18.0106) = 203.1158
+    assert cs.side_protection[0] == [("OtBu", 56.06264)]
+    # Glu(129.0426) + OtBu(56.06264) + H2O(18.0106) = 203.1158
     assert abs(cs.total_mass - 203.1158) < 1e-3, f"got {cs.total_mass}"
 
 
@@ -206,60 +206,60 @@ def test_side_chain_otbu_on_asp():
     """Asp(OtBu) 应正确解析: 侧链 β-羧基叔丁酯保护."""
     m = _reload()
     cs = m.parse_complex_sequence("H-Asp(OtBu)-OH")
-    assert cs.side_protection[0] == [("OtBu", 56.0626)]
-    # Asp(115.0269) + OtBu(56.0626) + H2O(18.0106) = 189.1001
+    assert cs.side_protection[0] == [("OtBu", 56.06264)]
+    # Asp(115.0269) + OtBu(56.06264) + H2O(18.0106) = 189.1001
     assert abs(cs.total_mass - 189.1001) < 1e-3, f"got {cs.total_mass}"
 
 
 def test_side_chain_obzl_on_glu():
-    """Glu(OBzl) 应正确解析: 侧链苄酯保护 (mass 90.0470)."""
+    """Glu(OBzl) 应正确解析: 侧链苄酯保护 (mass 90.04698)."""
     m = _reload()
     cs = m.parse_complex_sequence("H-Glu(OBzl)-OH")
-    assert cs.side_protection[0] == [("OBzl", 90.0470)]
-    # Glu(129.0426) + OBzl(90.0470) + H2O(18.0106) = 237.1002
-    assert abs(cs.total_mass - 237.1002) < 1e-3, f"got {cs.total_mass}"
+    assert cs.side_protection[0] == [("OBzl", 90.04698)]
+    # Glu(129.0426) + OBzl(90.04698) + H2O(18.0106) = 237.1001
+    assert abs(cs.total_mass - 237.1001) < 1e-3, f"got {cs.total_mass}"
 
 
 def test_side_chain_ome_on_glu():
-    """Glu(OMe) 应正确解析: 侧链甲酯保护 (mass 14.0157)."""
+    """Glu(OMe) 应正确解析: 侧链甲酯保护 (mass 14.01566)."""
     m = _reload()
     cs = m.parse_complex_sequence("H-Glu(OMe)-OH")
-    assert cs.side_protection[0] == [("OMe", 14.0157)]
-    # Glu(129.0426) + OMe(14.0157) + H2O(18.0106) = 161.0689
-    assert abs(cs.total_mass - 161.0689) < 1e-3, f"got {cs.total_mass}"
+    assert cs.side_protection[0] == [("OMe", 14.01566)]
+    # Glu(129.0426) + OMe(14.01566) + H2O(18.0106) = 161.0688
+    assert abs(cs.total_mass - 161.0688) < 1e-3, f"got {cs.total_mass}"
 
 
-def test_end_to_end_user_full_sequence():
-    """合成 12 残基测试序列端到端:
+def test_end_to_end_full_sequence():
+    """合成 12 残基测试序列端到端 (覆盖 Fmoc + 五种侧链保护基):
     Fmoc-Ala-Ala-Gln(Trt)-Phe-Val-Asn(Trt)-Glu(OtBu)-Glu(OtBu)-Ile-Leu-Tyr(tBu)-Lys(Boc)-OH
     """
     m = _reload()
-    seq = ("Fmoc-Ala-Ala-Gln(Trt)-Phe-Val-Asn(Trt)-Glu(OtBu)-Glu(OtBu)-Ile-Leu-Tyr(tBu)-Lys(Boc)-"
-           "OH")
+    seq = ("Fmoc-Ala-Ala-Gln(Trt)-Phe-Val-Asn(Trt)-Glu(OtBu)-Glu(OtBu)-"
+           "Ile-Leu-Tyr(tBu)-Lys(Boc)-OH")
     cs = m.parse_complex_sequence(seq)
     assert cs.n_term.startswith("N-Fmoc")
     assert "自由羧酸" in cs.c_term  # -OH 默认
-    assert cs.main_chain == ["Tyr", "Leu", "Glu", "Lys", "Ile", "Ala", "Ala",
-                             "Gln", "Glu", "Phe", "Val", "Asn"]
+    assert cs.main_chain == ["Ala", "Ala", "Gln", "Phe", "Val", "Asn",
+                             "Glu", "Glu", "Ile", "Leu", "Tyr", "Lys"]
     assert cs.side_protection == {
-        0: [("tBu",   56.0626)],   # Tyr
-        2: [("OtBu",  56.0626)],   # Glu (第 3 个残基)
-        3: [("Boc",  100.0399)],   # Lys
-        7: [("Trt",  242.1096)],   # Gln
-        8: [("OtBu",  56.0626)],   # Glu (第 9 个残基)
-        11: [("Trt", 242.1096)],   # Asn
+        2: [("Trt",  242.10962)],   # Gln
+        5: [("Trt",  242.10962)],   # Asn
+        6: [("OtBu",  56.06264)],   # Glu
+        7: [("OtBu",  56.06264)],   # Glu
+        10: [("tBu",  56.06264)],   # Tyr
+        11: [("Boc", 100.05246)],   # Lys
     }
-    assert abs(cs.total_mass - 2398.2495) < 1e-3, \
-        f"expected 2398.2495, got {cs.total_mass}"
+    assert abs(cs.total_mass - 2398.2628) < 1e-3, \
+        f"expected 2398.2628, got {cs.total_mass}"
 
 
 def test_n_term_fmoc_parses():
-    """Fmoc- 前缀应正确解析并加 +222.0678 Da."""
+    """Fmoc- 前缀应正确解析并加 +222.06812 Da."""
     m = _reload()
     cs = m.parse_complex_sequence("Fmoc-Ala-Trp-Leu-Gly-OH")
     assert cs.n_term.startswith("N-Fmoc")
-    assert abs(cs.n_term_correction - 222.0678) < 1e-3, \
-        f"Fmoc mass should be 222.0678 (full Fmoc on N), got {cs.n_term_correction}"
+    assert abs(cs.n_term_correction - 222.06812) < 1e-3, \
+        f"Fmoc mass should be 222.06812 (full Fmoc on N), got {cs.n_term_correction}"
 
 
 # ============================================================
@@ -267,13 +267,15 @@ def test_n_term_fmoc_parses():
 # ============================================================
 
 def test_boc_excluded_for_pure_gly():
-    """GGG 不含 Boc 任何适用 AA 时, +Boc residue 应排除."""
+    """N 端已封端 + 纯 Gly 时, +Boc residue 应排除 (无可用位点)."""
     m = _reload()
+    # v7.0: Boc 也能保护自由 N 端, 所以用 Ac- 封端来测"侧链无适用残基"
     r = m.analyze(theoretical_mass=445.0, observed_mz=503.0,
-                  charge=1, tolerance_da=0.05, sequence="GGGG")
+                  charge=1, tolerance_da=0.05,
+                  sequence="Ac-Gly-Gly-Gly-Gly-OH")
     boc = [c for c in r.candidates if "Boc residue" in c.name]
     assert boc == [], \
-        f"+Boc residue should be excluded for GGGG (pure Gly): {boc}"
+        f"+Boc residue should be excluded for Ac-GGGG: {boc}"
 
 
 def test_boc_kept_for_lys_sequence():
@@ -306,11 +308,13 @@ def test_cys_specific_prots_only_for_cys():
 def test_lys_specific_prots():
     """Dde/ivDde/Alloc (Lys 专一) 仅 Lys 序列下出现."""
     m = _reload()
-    r_awlg = m.analyze(theoretical_mass=445.0, observed_mz=503.0,
-                       charge=1, tolerance_da=0.05, sequence="AWLG")
+    # v7.0: Alloc 也能保护自由 N 端 → 用 Ac- 封端排除 N 端干扰
+    r_blocked = m.analyze(theoretical_mass=445.0, observed_mz=503.0,
+                          charge=1, tolerance_da=0.05,
+                          sequence="Ac-Ala-Trp-Leu-Gly-OH")
     for prot in ("Dde residue", "ivDde residue", "Alloc residue"):
-        matches = [c for c in r_awlg.candidates if prot in c.name]
-        assert matches == [], f"+{prot} should be excluded for AWLG: {matches}"
+        matches = [c for c in r_blocked.candidates if prot in c.name]
+        assert matches == [], f"+{prot} should be excluded for Ac-AWLG: {matches}"
 
     r_lys = m.analyze(theoretical_mass=445.0, observed_mz=503.0,
                       charge=1, tolerance_da=0.05, sequence="K")
@@ -320,13 +324,15 @@ def test_lys_specific_prots():
 
 
 def test_arg_specific_prots():
-    """Pbf/Pmc (Arg 专一) 仅 Arg 序列下出现."""
+    """Pbf/Pmc (Arg/Cit/Trp 适用) 仅对应残基序列下出现."""
     m = _reload()
-    r_awlg = m.analyze(theoretical_mass=445.0, observed_mz=503.0,
-                       charge=1, tolerance_da=0.05, sequence="AWLG")
+    # v7.0: Pmc 的 side_chain_prot 也含 Trp, 所以用无 Arg/Cit/Trp 的序列
+    r_other = m.analyze(theoretical_mass=445.0, observed_mz=503.0,
+                        charge=1, tolerance_da=0.05,
+                        sequence="Ac-Ala-Leu-Gly-OH")
     for prot in ("Pbf residue", "Pmc residue"):
-        matches = [c for c in r_awlg.candidates if prot in c.name]
-        assert matches == [], f"+{prot} should be excluded for AWLG"
+        matches = [c for c in r_other.candidates if prot in c.name]
+        assert matches == [], f"+{prot} should be excluded for Ac-ALG"
 
     r_arg = m.analyze(theoretical_mass=445.0, observed_mz=503.0,
                       charge=1, tolerance_da=0.05, sequence="R")
@@ -361,7 +367,7 @@ def test_end_to_end_complex_with_prot_group():
     cs_base = m.parse_complex_sequence("H-Tyr-Lys-OH")
     mass_base = cs_base.total_mass
     # 含 Boc 的目标分子: 母体 + 100.04 Da
-    observed_mz = mass_base + 100.0399 + 1.0073  # +1 proton, +1 Boc
+    observed_mz = mass_base + 100.05246 + 1.0073  # +1 proton, +1 Boc
 
     r = m.analyze(theoretical_mass=mass_base,
                   observed_mz=observed_mz,
@@ -382,23 +388,27 @@ def test_acetyl_non_specific_keeps():
 
 
 # ============================================================
-# 6. 数据层验证 (inline fallback + CSV 加载一致)
+# 6. 数据层验证 (CSV 加载)
 # ============================================================
 
-def test_inline_fallback_has_prot_groups():
-    """TOF_DATA_FORCE_INLINE=1 时, inline _SIDE_CHAIN_PROT_GROUPS 应保留全部 20 项."""
+def test_csv_has_prot_groups():
+    """CSV 加载后 _SIDE_CHAIN_PROT_GROUPS 应保留全部 37 项."""
     m = _reload()
-    assert len(m._SIDE_CHAIN_PROT_GROUPS) == 20, \
-        f"inline should have 20 protection groups, got {len(m._SIDE_CHAIN_PROT_GROUPS)}"
+    assert len(m._SIDE_CHAIN_PROT_GROUPS) == 37, \
+        f"inline should have 37 protection groups, got {len(m._SIDE_CHAIN_PROT_GROUPS)}"
     for tok in ("Boc", "Fmoc", "tBu", "Trt", "Pbf", "Pmc", "Tos",
                 "Dde", "ivDde", "Alloc", "Mmt", "Mtt",
                 "StBu", "Acm", "Mob", "Z",
-                "OMe", "OEt", "OBzl", "OtBu"):
+                "OMe", "OEt", "OBzl", "OtBu",
+                # v6.2 新增
+                "OMpe", "OEpe", "OAll", "ODmab", "O1Ad", "Mtr", "Mts",
+                "Dnp", "Bzl", "ClTrt", "Xan", "Dmb", "Tmob", "Mbh",
+                "Npys", "2BrZ", "ClZ"):
         assert tok in m._SIDE_CHAIN_PROT_GROUPS, f"missing {tok}"
 
 
-def test_inline_fallback_has_terminal_caps():
-    """inline 应有 Z-, Alloc-, -OBzl, -OtBu."""
+def test_csv_has_terminal_caps():
+    """CSV 应有 Z-, Alloc-, -OBzl, -OtBu."""
     m = _reload()
     for prefix in ("Z-", "Alloc-"):
         assert prefix in m.N_TERM_PREFIXES, f"missing N-term {prefix}"
@@ -433,7 +443,7 @@ if __name__ == "__main__":
         test_side_chain_otbu_on_asp,
         test_side_chain_obzl_on_glu,
         test_side_chain_ome_on_glu,
-        test_end_to_end_user_full_sequence,
+        test_end_to_end_full_sequence,
         test_side_chain_unknown_prot_rejected,
         # applies_to 过滤
         test_boc_excluded_for_pure_gly,
@@ -446,8 +456,8 @@ if __name__ == "__main__":
         test_end_to_end_complex_with_prot_group,
         test_acetyl_non_specific_keeps,
         # inline 回退
-        test_inline_fallback_has_prot_groups,
-        test_inline_fallback_has_terminal_caps,
+        test_csv_has_prot_groups,
+        test_csv_has_terminal_caps,
     ]
     failed = 0
     for fn in tests:

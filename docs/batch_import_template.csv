@@ -1,0 +1,9 @@
+﻿# TOF-Impurity 批量导入模板
+# 必填: sequence 或 mass 二选一; mz; charge
+# 可选: tolerance_da, tolerance_ppm, combo_mode, use_unimod, label
+# 注意: GUI「文件 → 导入 CSV (批量解析)」使用对话框里的 K/I/M 参数,
+#       本文件的 combo_mode 列在该路径下会被忽略 (仅 API 调用时生效).
+sequence,mass,mz,charge,tolerance_da,tolerance_ppm,combo_mode,use_unimod,label
+H-Ala-Lys-Cys-OH,,321.1592,1,0.05,,single,false,带保护基示例
+GAG,,204.0979,1,0.02,20,,true,高分辨示例
+,445.0,446.0073,1,0.05,,single,false,只给理论质量

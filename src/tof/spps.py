@@ -13,6 +13,13 @@
 - C 端形式复用现有 C_TERM_SUFFIXES (-OH / -NH2 / -OMe ...), 三种形式用同一个值.
 - 残基质量 / 端基修正 / 保护基质量全部复用现有表, 本模块不另立数值.
 
+v8.2 侧链连接方式 (``side_chain_mode``):
+- 预装 ``preassembled``: 整段侧链计入锚点 cycle (v8.1 行为, API 默认).
+- 先接 ``stepwise``: 锚点偶联后, 侧链按顺序逐段接, 每段一行.
+- 后接 ``post``: 主链全部完成后, 再按锚点 C→N 逐段接侧链.
+先接/后接时锚点残基的侧链官能团先带保护基, 第一段侧链接上时减掉;
+三种模式的终产物质量一致.
+
 v5.4 新增:
 - `parse_spps` / `format_sequence`: 序列文本 ↔ 结构互转 (GUI 的保护基下拉框靠它
   把表格里的选择实时写回序列文本).
@@ -34,10 +41,10 @@ from dataclasses import dataclass
 from typing import Dict, List, Optional, Tuple
 
 from .constants import WATER_MASS
+from .model.sequence import parse_sequence
 from .modifications import (C_TERM_SUFFIXES, FREE_SIDE_CHAIN, N_TERM_PREFIXES,
                             _SIDE_CHAIN_PROT_APPLIES_TO, _SIDE_CHAIN_PROT_GROUPS)
-from .parse import parse_complex_sequence
-from .sequence import _get_full_aa_dict, _normalize_sequence, predict_mz
+from .sequence import _get_full_aa_dict, predict_mz
 
 # N 端 Fmoc 质量 (中间体 N 端保护基) — 复用 N_TERM_PREFIXES 的数值
 FMOC_MASS: float = N_TERM_PREFIXES["Fmoc-"][1]
@@ -79,18 +86,62 @@ DEFAULT_SIDE_PROTECTION: Dict[str, str] = {
 # N 端前缀里算"保护基"而非最终修饰的 (最终产物里会被脱掉)
 _N_TERM_PROTECTION_PREFIXES = frozenset({"Fmoc-"})
 
+# v8.2: 侧链连接方式
+#   preassembled = 预装: 整段侧链预先接在锚点残基上 (v8.1 行为)
+#   stepwise     = 先接: 锚点偶联后, 侧链按顺序逐段接
+#   post         = 后接: 主链全部完成后, 再逐段接侧链
+SIDE_CHAIN_MODE_PRE = "preassembled"
+SIDE_CHAIN_MODE_STEPWISE = "stepwise"
+SIDE_CHAIN_MODE_POST = "post"
+VALID_SIDE_CHAIN_MODES = (
+    SIDE_CHAIN_MODE_PRE, SIDE_CHAIN_MODE_STEPWISE, SIDE_CHAIN_MODE_POST)
+_SIDE_CHAIN_MODE_LABELS = {
+    "预装": SIDE_CHAIN_MODE_PRE,
+    "预装（整段）": SIDE_CHAIN_MODE_PRE,
+    "先接": SIDE_CHAIN_MODE_STEPWISE,
+    "先接（逐步）": SIDE_CHAIN_MODE_STEPWISE,
+    "后接": SIDE_CHAIN_MODE_POST,
+    "后接（主链完成后）": SIDE_CHAIN_MODE_POST,
+}
+_SIDE_CHAIN_MODE_CN = {
+    SIDE_CHAIN_MODE_PRE: "预装",
+    SIDE_CHAIN_MODE_STEPWISE: "先接",
+    SIDE_CHAIN_MODE_POST: "后接",
+}
+
+
+def normalize_side_chain_mode(mode: object) -> str:
+    """接受 API 值 / 中文标签 → 标准 mode. None → 预装 (向后兼容)."""
+    if mode is None:
+        return SIDE_CHAIN_MODE_PRE
+    text = str(mode).strip()
+    if text in _SIDE_CHAIN_MODE_LABELS:
+        return _SIDE_CHAIN_MODE_LABELS[text]
+    lowered = text.lower()
+    if lowered in VALID_SIDE_CHAIN_MODES:
+        return lowered
+    raise ValueError(
+        f"未知侧链连接方式: {mode!r} (可选: 预装 / 先接 / 后接, "
+        f"或 {', '.join(VALID_SIDE_CHAIN_MODES)})")
+
 
 @dataclass(frozen=True)
 class SppsCycle:
     """单个 cycle 的计算结果."""
 
-    cycle: int                                  # 1-based, cycle 1 = C 端残基
+    cycle: int                                  # 1-based, 合成步骤序号
     residue: str                                # 本 cycle 接上的残基 (3-letter)
     protections: Tuple[str, ...]                # 该残基上的侧链保护基 token
     sequence: str                               # 截至本 cycle 的累计序列 (N→C, '-' 分隔)
     mass_bare: float                            # 脱保护 + 完全裂解后的质量 (Da)
     mass_fmoc: float                            # 只带 N 端 Fmoc 的质量 (Da, 无侧链保护基)
     mass_intermediate: float                    # 树脂上中间体质量 (Da, 含 Fmoc + 侧链保护基)
+    # v8.2: 侧链连接方式
+    kind: str = "main"                          # "main" (主链残基) / "side" (侧链残基)
+    main_idx: int = 0                           # 主链 N→C 下标; side 步骤 = 锚点下标
+    side_step: int = 0                          # side 步骤序号 (1..m); main = 0
+    fragment_start: int = 0                     # 当前累计片段在 main_chain 的起始下标
+    side_attached: int = 0                      # 当前锚点已接上的侧链残基数
 
 
 @dataclass(frozen=True)
@@ -128,6 +179,7 @@ class SppsResult:
     cycles: Tuple[SppsCycle, ...]
     parse: SppsParse                            # 序列解析结果 (含 main_chain / 端基)
     auto_protection: bool                       # 是否自动套用了侧链保护基
+    side_chain_mode: str = SIDE_CHAIN_MODE_PRE   # v8.2: 预装 / 先接 / 后接
 
     @property
     def final_mass_bare(self) -> float:
@@ -165,119 +217,58 @@ def _clean_sequence(sequence: str) -> str:
     return sequence.strip().lstrip("﻿").strip()
 
 
-def _split_n_term_prefix(s: str) -> Tuple[str, str]:
-    """剥掉 N 端前缀 → (prefix token, 剩余主体). 长前缀优先."""
-    for prefix in sorted(N_TERM_PREFIXES, key=len, reverse=True):
-        if prefix and s.startswith(prefix):
-            return prefix, s[len(prefix):]
-    return "", s
-
-
-def _match_c_term(body: str) -> Tuple[str, float, str]:
-    """匹配 C 端后缀 → (suffix, 质量修正, 描述). 长后缀优先."""
-    for suffix in sorted(C_TERM_SUFFIXES, key=len, reverse=True):
-        if suffix and body.endswith(suffix) and len(body) > len(suffix):
-            desc, corr = C_TERM_SUFFIXES[suffix]
-            return suffix, corr, desc
-    return "", 0.0, "自由羧酸 (-OH)"
-
-
-def _token_residues(token: str, offset: int = 0) -> List[str]:
-    """一个 token → 残基列表 (1-letter / 3-letter / 3-letter 拼接串).
-
-    归一化规则与主程序 _normalize_sequence 完全一致 (含大小写处理),
-    免得同一序列在两个页面算出不同结果.
-    """
-    full = _get_full_aa_dict()
-    if token in full:
-        return [token]
-    seq3 = _normalize_sequence(token)
-    if not seq3:
-        raise ValueError(f"残基为空 (位置 {offset + 1})")
-    out: List[str] = []
-    for i in range(0, len(seq3), 3):
-        tok = seq3[i:i + 3]
-        if tok not in full:
-            raise ValueError(f"未知氨基酸: '{tok}' (位置 {offset + i // 3 + 1})")
-        out.append(tok)
-    return out
-
-
-def _parse_body(body: str):
-    """解析序列主体 → (main_chain, side_chains, side_protection, c_suffix, c_corr, c_desc).
-
-    先剥 C 端后缀 (这样 1-letter + 后缀 "GFLK-NH2" 也能解析), 再:
-    - 含 '(' → 复杂序列解析 (Lys(Boc) / Lys(AEEA-gGlu) 等)
-    - 否则按 '-' 切分, 每段用主程序的归一化规则展开
-    """
-    suffix, c_corr, c_desc = _match_c_term(body)
-    if suffix:
-        body = body[:-len(suffix)]
-
-    if "(" in body:
-        cs = parse_complex_sequence(body)
-        prot = {i: tuple(tok for tok, _m in lst)
-                for i, lst in cs.side_protection.items()}
-        chains = {i: tuple(lst) for i, lst in cs.side_chains.items()}
-        return cs.main_chain, chains, prot, suffix, c_corr, c_desc
-
-    main: List[str] = []
-    for part in body.split("-"):
-        part = part.strip()
-        if not part:
-            continue
-        main.extend(_token_residues(part, len(main)))
-    if not main:
-        raise ValueError("没有可用的残基")
-    return main, {}, {}, suffix, c_corr, c_desc
-
-
 def parse_spps(sequence: str) -> SppsParse:
     """解析 SPPS 序列 → SppsParse (只解析, 不算质量).
 
+    与 analyze / 批量导入共用 model.sequence.parse_sequence.
     Raises:
         ValueError: 序列为空 / 不是字符串 / 未知氨基酸 / 剥掉 N 端前缀后没有残基.
     """
     seq = _clean_sequence(sequence)
     if not seq:
         raise ValueError("序列为空")
-
-    prefix, body = _split_n_term_prefix(seq)
-    if not body.strip():
-        raise ValueError(f"序列 '{seq}' 只有 N 端前缀, 没有残基")
-
-    main_chain, side_chains, side_protection, c_suffix, c_corr, c_desc = _parse_body(body)
-    if not main_chain:
+    model = parse_sequence(seq)
+    if not model.main_chain:
         raise ValueError(f"序列 '{seq}' 没有可用的残基")
-
-    n_corr = N_TERM_PREFIXES.get(prefix, ("", 0.0))[1]
     return SppsParse(
-        prefix=prefix,
-        c_suffix=c_suffix,
-        main_chain=tuple(main_chain),
-        side_chains=side_chains,
-        side_protection=side_protection,
-        n_corr=n_corr,
-        c_corr=c_corr,
+        prefix=model.n_term_token,
+        c_suffix=model.c_term_token,
+        main_chain=model.main_chain,
+        side_chains={i: tuple(v) for i, v in model.side_chains.items()},
+        side_protection={i: tuple(tok for tok, _m in items)
+                         for i, items in model.side_protection.items()},
+        n_corr=model.n_term_correction,
+        c_corr=model.c_term_correction,
     )
 
 
-def _chain_residue_text(parse: SppsParse, i: int) -> str:
-    """单个残基的链文本 (含侧链残基, 不含保护基) — 累计序列列用."""
+def _chain_residue_text(parse: SppsParse, i: int,
+                        side_progress: Optional[Dict[int, int]] = None) -> str:
+    """单个残基的链文本 (含侧链残基, 不含保护基) — 累计序列列用.
+
+    side_progress=None → 显示完整侧链 (预装模式);
+    side_progress[i]=n → 只显示前 n 个侧链残基 (先接/后接的中间步骤).
+    """
     aa = parse.main_chain[i]
     items = parse.side_chains.get(i, ())
+    if side_progress is not None:
+        items = items[:side_progress.get(i, 0)]
     return f"{aa}({'-'.join(items)})" if items else aa
 
 
 def _residue_text(parse: SppsParse, i: int,
-                  prot_map: Optional[Dict[int, str]] = None) -> str:
+                  prot_map: Optional[Dict[int, str]] = None,
+                  side_limit: Optional[Dict[int, int]] = None) -> str:
     """单个残基的完整文本 (侧链 + 保护基).
 
     prot_map 命中 i 时用 prot_map[i] ("" = 剥掉保护基, 保留侧链);
     否则沿用 parse 里显式写的保护基 (含 Free 哨兵).
+    side_limit 命中 i 时只保留前 n 个侧链残基 (部分侧链).
     """
     aa = parse.main_chain[i]
     items: List[str] = list(parse.side_chains.get(i, ()))
+    if side_limit is not None:
+        items = items[:side_limit.get(i, len(items))]
     if prot_map is not None and i in prot_map:
         tok = prot_map[i]
         if tok:
@@ -290,7 +281,8 @@ def _residue_text(parse: SppsParse, i: int,
 def format_sequence(parse: SppsParse,
                     prot_map: Optional[Dict[int, str]] = None,
                     *, prefix: Optional[str] = None,
-                    start: int = 0) -> str:
+                    start: int = 0,
+                    side_limit: Optional[Dict[int, int]] = None) -> str:
     """把解析结果重新拼成序列文本 (GUI 的保护基下拉框靠它写回文本).
 
     Args:
@@ -301,12 +293,13 @@ def format_sequence(parse: SppsParse,
         prefix: 覆盖 N 端前缀 (None = 沿用 parse.prefix). 跨页面搬序列时用
             "H-" 剥掉 Fmoc- 这类保护基.
         start: 从哪个残基下标开始拼 (0 = 整条; SPPS 截短序列用 n-cycle).
+        side_limit: 残基下标 → 只保留前 n 个侧链残基 (部分侧链); None = 完整侧链.
 
     Returns:
         序列文本, 格式与 parse_complex_sequence 一致 (可再次被解析).
     """
     pfx = parse.prefix if prefix is None else prefix
-    parts = [_residue_text(parse, i, prot_map)
+    parts = [_residue_text(parse, i, prot_map, side_limit)
              for i in range(start, len(parse.main_chain))]
     return f"{pfx}{'-'.join(parts)}{parse.c_suffix}"
 
@@ -339,11 +332,15 @@ def known_protections() -> Tuple[str, ...]:
 def _resolve_protections(main_chain: List[str],
                          side_protection: Dict[int, Tuple[str, ...]],
                          side_chains: Dict[int, Tuple[str, ...]],
-                         auto: bool) -> List[Tuple[str, ...]]:
+                         auto: bool,
+                         protect_side_chain_anchors: bool = False
+                         ) -> List[Tuple[str, ...]]:
     """逐残基定保护基 token: 序列显式写的优先, 否则按惯例自动套.
 
-    侧链已被接枝基团占用的残基 (如 Lys(AEEA-gGlu)) 不再自动加保护基 ——
-    那个反应性官能团已经被别的基团占了.
+    预装模式: 侧链已被接枝基团占用的残基 (如 Lys(AEEA-gGlu)) 不再自动加保护基
+    —— 那个反应性官能团已经被别的基团占了.
+    先接/后接模式: 侧链还没接上时, 锚点残基的侧链官能团仍需保护基; 接侧链前
+    由 ``spps_cycles`` 把该保护基减掉.
     """
     out: List[Tuple[str, ...]] = []
     for i, aa in enumerate(main_chain):
@@ -351,7 +348,7 @@ def _resolve_protections(main_chain: List[str],
         if explicit:
             out.append(tuple(tok for tok in explicit))
             continue
-        if side_chains.get(i):
+        if side_chains.get(i) and not protect_side_chain_anchors:
             out.append(())
             continue
         if auto:
@@ -363,68 +360,157 @@ def _resolve_protections(main_chain: List[str],
     return out
 
 
-def spps_cycles(sequence: str, *, auto_protection: bool = True) -> SppsResult:
+def _side_progress_for_step(parse: SppsParse, mode: str, kind: str,
+                            current_idx: int, attached: int
+                            ) -> Optional[Dict[int, int]]:
+    """累计序列显示用: 每个锚点当前已接上的侧链残基数.
+
+    预装 → None (完整侧链); 后接主链阶段 → 全部 0; 其余按合成顺序推进.
+    """
+    if mode == SIDE_CHAIN_MODE_PRE:
+        return None
+    counts = {i: len(v) for i, v in parse.side_chains.items()}
+    if mode == SIDE_CHAIN_MODE_POST and kind == "main":
+        return {i: 0 for i in counts}
+    progress: Dict[int, int] = {}
+    for i, total in counts.items():
+        if i > current_idx:
+            progress[i] = total
+        elif i == current_idx:
+            progress[i] = attached
+        else:
+            progress[i] = 0
+    return progress
+
+
+def spps_cycles(sequence: str, *, auto_protection: bool = True,
+                side_chain_mode: str = SIDE_CHAIN_MODE_PRE) -> SppsResult:
     """按 SPPS 合成顺序逐 cycle 计算精确分子量.
 
     Args:
         sequence: 肽序列. 支持 1-letter ("GFLK") / 3-letter ("GlyPheLeuLys") /
             复杂序列 ("H-Gly-Phe-Leu-Lys-OH", "H-Gly-Lys(Dde)-OH").
         auto_protection: 是否自动套用默认侧链保护基 (Fmoc-SPPS 惯例).
+        side_chain_mode: 侧链连接方式:
+            ``preassembled`` (预装, 默认/向后兼容) — 整段侧链计入锚点 cycle;
+            ``stepwise`` (先接) — 锚点偶联后, 侧链逐段接 (每个侧链残基一行);
+            ``post`` (后接) — 主链完成后, 侧链逐段接.
+            中文标签 "预装" / "先接" / "后接" 也接受.
 
     Returns:
-        SppsResult (cycles 顺序 = 合成顺序, cycle 1 = C 端残基).
+        SppsResult (cycles 顺序 = 合成顺序, cycle 1 = C 端主链残基).
 
     Raises:
-        ValueError: 序列为空 / 未知氨基酸 / 剥掉 N 端前缀后没有残基.
+        ValueError: 序列为空 / 未知氨基酸 / 剥掉 N 端前缀后没有残基 /
+            未知 side_chain_mode.
     """
     parse = parse_spps(sequence)
+    mode = normalize_side_chain_mode(side_chain_mode)
     main_chain = list(parse.main_chain)
     n = len(main_chain)
 
     # 最终产物 N 端: Fmoc- 是保护基 (会被脱掉) → 0; Ac-/Boc-/Z- 等是真实修饰 → 保留
     n_final = 0.0 if parse.prefix in _N_TERM_PROTECTION_PREFIXES else parse.n_corr
-    # 中间体 N 端: 最后一个 cycle 用真实修饰 (Ac- 之类的封端), 其余 cycle 是 Fmoc
+    # 中间体 N 端: 最后一个 step 用真实修饰 (Ac- 之类的封端), 其余 step 是 Fmoc
     use_prefix_at_final = (parse.prefix not in _N_TERM_PROTECTION_PREFIXES
                            and parse.n_corr != 0.0)
 
-    protections = _resolve_protections(list(main_chain), parse.side_protection,
-                                       parse.side_chains, auto_protection)
+    protections = _resolve_protections(
+        list(main_chain), parse.side_protection, parse.side_chains,
+        auto_protection,
+        protect_side_chain_anchors=(mode != SIDE_CHAIN_MODE_PRE))
     full = _get_full_aa_dict()
+    side_chains = {i: tuple(v) for i, v in parse.side_chains.items() if v}
 
-    base = 0.0    # 残基累计 (含侧链残基)
+    # 1) 生成步骤描述 (主链 step + 侧链 step, 按合成顺序)
+    steps: List[dict] = []
+    for k in range(1, n + 1):
+        idx = n - k
+        aa = main_chain[idx]
+        add = [full[aa]]
+        if mode == SIDE_CHAIN_MODE_PRE:
+            add.extend(full[s] for s in side_chains.get(idx, ()))
+        steps.append({
+            "kind": "main", "idx": idx, "residue": aa, "side_step": 0,
+            "fragment_start": idx, "main_steps_done": k,
+            "add_residues": tuple(add),
+            "add_prot": tuple(protections[idx]),
+            "remove_prot": (),
+            "side_attached": (len(side_chains.get(idx, ()))
+                              if mode == SIDE_CHAIN_MODE_PRE else 0),
+        })
+        if mode == SIDE_CHAIN_MODE_STEPWISE:
+            for j, side_aa in enumerate(side_chains.get(idx, ()), 1):
+                steps.append({
+                    "kind": "side", "idx": idx, "residue": side_aa,
+                    "side_step": j, "fragment_start": idx,
+                    "main_steps_done": k,
+                    "add_residues": (full[side_aa],),
+                    "add_prot": (),
+                    "remove_prot": (tuple(protections[idx]) if j == 1 else ()),
+                    "side_attached": j,
+                })
+
+    if mode == SIDE_CHAIN_MODE_POST:
+        # 主链完成后, 按锚点 C→N 顺序逐段接侧链
+        for idx in range(n - 1, -1, -1):
+            for j, side_aa in enumerate(side_chains.get(idx, ()), 1):
+                steps.append({
+                    "kind": "side", "idx": idx, "residue": side_aa,
+                    "side_step": j, "fragment_start": 0,
+                    "main_steps_done": n,
+                    "add_residues": (full[side_aa],),
+                    "add_prot": (),
+                    "remove_prot": (tuple(protections[idx]) if j == 1 else ()),
+                    "side_attached": j,
+                })
+
+    # 2) 按步骤累计质量
+    base = 0.0    # 残基累计 (主链 + 已接侧链)
     prot = 0.0    # 保护基累计
     cycles: List[SppsCycle] = []
-
-    for k in range(1, n + 1):
-        idx = n - k                      # 本 cycle 接上的残基 (N→C 下标)
-        aa = main_chain[idx]
-        base += full[aa]
-        for extra in parse.side_chains.get(idx, ()):
-            base += full[extra]
+    last_step = len(steps) - 1
+    for step_no, st in enumerate(steps):
+        base += sum(st["add_residues"])
         # Free 是 0 质量哨兵 (不在保护基表里), get(..., 0.0) 兼容它
-        prot += sum(_SIDE_CHAIN_PROT_GROUPS.get(t, 0.0) for t in protections[idx])
+        for tok in st["add_prot"]:
+            prot += _SIDE_CHAIN_PROT_GROUPS.get(tok, 0.0)
+        for tok in st["remove_prot"]:
+            prot -= _SIDE_CHAIN_PROT_GROUPS.get(tok, 0.0)
 
-        n_mid = parse.n_corr if (k == n and use_prefix_at_final) else FMOC_MASS
-        bare = base + WATER_MASS + parse.c_corr + (n_final if k == n else 0.0)
+        main_complete = (st["main_steps_done"] == n)
+        is_final = (step_no == last_step)
+        bare = (base + WATER_MASS + parse.c_corr
+                + (n_final if main_complete else 0.0))
+        n_mid = parse.n_corr if (is_final and use_prefix_at_final) else FMOC_MASS
         fmoc = base + WATER_MASS + parse.c_corr + n_mid
         mid = fmoc + prot
 
+        progress = _side_progress_for_step(
+            parse, mode, st["kind"], st["idx"], st["side_attached"])
         cycles.append(SppsCycle(
-            cycle=k,
-            residue=aa,
-            protections=protections[idx],
-            # v6.0: 累计序列必须带侧链残基 (AEEA-gGlu 等), 否则和裸肽质量对不上
-            sequence="-".join(_chain_residue_text(parse, i)
-                              for i in range(n - k, n)),
+            cycle=step_no + 1,
+            residue=st["residue"],
+            protections=(() if st["kind"] == "side"
+                         else tuple(protections[st["idx"]])),
+            sequence="-".join(
+                _chain_residue_text(parse, i, progress)
+                for i in range(st["fragment_start"], n)),
             mass_bare=round(bare, 4),
             mass_fmoc=round(fmoc, 4),
             mass_intermediate=round(mid, 4),
+            kind=st["kind"],
+            main_idx=st["idx"],
+            side_step=st["side_step"],
+            fragment_start=st["fragment_start"],
+            side_attached=st["side_attached"],
         ))
 
     return SppsResult(
         cycles=tuple(cycles),
         parse=parse,
         auto_protection=bool(auto_protection),
+        side_chain_mode=mode,
     )
 
 
@@ -443,8 +529,11 @@ def export_spps_csv(result: SppsResult, filepath: str) -> None:
         w = csv.writer(f)
         w.writerow(["# SPPS 逐 cycle 精确分子量"])
         w.writerow(["# N-端", result.n_term, "C-端", result.c_term,
-                    "自动侧链保护基", "是" if result.auto_protection else "否"])
-        w.writerow(["cycle", "接上残基", "保护基", "累计序列(N→C)",
+                    "自动侧链保护基", "是" if result.auto_protection else "否",
+                    "侧链连接方式",
+                    _SIDE_CHAIN_MODE_CN.get(result.side_chain_mode,
+                                           result.side_chain_mode)])
+        w.writerow(["cycle", "步骤", "锚点", "接上残基", "保护基", "累计序列(N→C)",
                     "裸肽质量(Da)", "Δ裸肽(Da)", "m/z(1+)", "m/z(2+)",
                     "带Fmoc质量(Da)", "Δ带Fmoc(Da)", "m/z(1+)", "m/z(2+)",
                     "带Fmoc+侧链质量(Da)", "Δ带Fmoc+侧链(Da)", "m/z(1+)", "m/z(2+)"])
@@ -453,7 +542,10 @@ def export_spps_csv(result: SppsResult, filepath: str) -> None:
             mz1_f, mz2_f = _mz_columns(c.mass_fmoc)
             mz1_m, mz2_m = _mz_columns(c.mass_intermediate)
             w.writerow([
-                c.cycle, c.residue, "+".join(c.protections) or "-", c.sequence,
+                c.cycle,
+                "主链" if c.kind == "main" else f"侧链{c.side_step}",
+                result.parse.main_chain[c.main_idx],
+                c.residue, "+".join(c.protections) or "-", c.sequence,
                 f"{c.mass_bare:.4f}", f"{c.mass_bare - final_b:.4f}", mz1_b, mz2_b,
                 f"{c.mass_fmoc:.4f}", f"{c.mass_fmoc - final_f:.4f}", mz1_f, mz2_f,
                 f"{c.mass_intermediate:.4f}",

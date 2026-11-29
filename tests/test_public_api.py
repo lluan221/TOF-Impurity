@@ -38,12 +38,12 @@ def test_compute_neutral_mass_negative_charge():
 def test_parse_complex_sequence():
     """复杂序列: Ac-Gly-Aib-Lys(Boc)-NH2."""
     cs = tof.parse_complex_sequence("Ac-Gly-Aib-Lys(Boc)-NH2")
-    assert cs.main_chain == ["Tyr", "Aib", "Lys"]
+    assert cs.main_chain == ["Gly", "Aib", "Lys"]
     assert 2 in cs.side_protection
-    assert ("Boc", 100.0399) in cs.side_protection[2]
-    assert cs.n_term_correction == 42.0106
-    assert abs(cs.c_term_correction - (-0.9841)) < 0.001
-    expected = 163.0633 + 85.0527 + 128.0950 + 100.0399 + 18.0106 + 42.0106 - 0.9841
+    assert ("Boc", 100.05246) in cs.side_protection[2]
+    assert cs.n_term_correction == 42.01057
+    assert abs(cs.c_term_correction - (-0.98401)) < 0.001
+    expected = 57.0215 + 85.0527 + 128.0950 + 100.05246 + 18.0106 + 42.01057 - 0.98401
     assert abs(cs.total_mass - round(expected, 4)) < 0.01
 
 
@@ -95,14 +95,17 @@ def test_format_report_matches_print_report():
 
 
 def test_result_to_rows_shape():
-    """result_to_rows 返回 List[dict], 每行含 7 个键."""
+    """result_to_rows 返回 List[dict], 每行含 10 个键 (v8.3 + 可能性)."""
     r = tof.analyze(200.0, 201.0073, 1, 0.5)
     rows = tof.result_to_rows(r)
     assert isinstance(rows, list)
     if rows:
         row = rows[0]
-        assert set(row.keys()) == {"idx", "name", "description", "delta_m",
-                                   "deviation", "category", "matched"}
+        assert set(row.keys()) == {
+            "idx", "name", "description", "m_offset", "delta_m",
+            "deviation", "category", "matched",
+            "plausibility", "plausibility_label",
+        }
         assert isinstance(row["idx"], int)
         assert isinstance(row["matched"], bool)
 

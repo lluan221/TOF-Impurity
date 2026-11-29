@@ -23,9 +23,10 @@ except AttributeError:
     pass
 
 from .analyze import analyze, AnalysisResult
-from .parse import parse_complex_sequence, print_parse_details
+from .composition import parse_composition
+from .input_resolver import resolve_sequence_or_mass
+from .parse import print_parse_details
 from .report import export_to_csv, export_to_json, print_report
-from .sequence import sequence_mass
 
 
 # v4.2: 跨迭代保留的解析状态
@@ -41,8 +42,12 @@ class SessionState:
     aa_loss_count: int = 1
     aa_loss_mode: str = "subset"
     aa_insertion_count: int = 1
+    aa_insertion_mode: str = "positional"  # v8.3 positional | count
+    search_side_chain_loss: bool = False   # v8.3 侧链片段缺失
+    search_cross_combo: bool = False       # v8.3 联合组合
     byproduct_max_count: int = 1
     use_unimod: bool = False
+    custom_composition: str = ""   # v8.3 自定义组合
     last_charge: int = 1
     last_mz: float = 0.0
     # v4.8 兼容 (旧调用方仍可能用 search_flags / loss_count 等; alias 到新字段)
@@ -52,11 +57,11 @@ class SessionState:
         aa_loss, aa_ins, by = self.combo_flags
         return (
             by,        # single_aa_mod: 副产物覆盖了
-            False,     # peptide_mod: v4.9 不再单独区分 (肽段 + subset 等价)
+            False,     # peptide_mod: v7.0 已删除 (K/I 覆盖)
             by,        # multi_mod_k2: 副产物覆盖
             aa_loss,   # two_aa: 氨基酸缺失 subset 覆盖
             by,        # multi_mod_k3: 副产物覆盖
-            False,     # peptide_two_mods: 已合并
+            False,     # peptide_two_mods: v7.0 已删除
             aa_loss,   # multi_loss: 氨基酸缺失覆盖
         )
 
@@ -115,35 +120,17 @@ def _input_seq_or_mass() -> Tuple[float, str]:
     """提示输入序列或分子量. 返回 (mass, sequence_or_empty)."""
     while True:
         raw = input("\n请输入序列 (一/三字母) 或理论分子量 (Da): ").strip()
-        if not raw:
-            print("  不能为空。")
+        try:
+            resolved = resolve_sequence_or_mass(raw)
+        except ValueError as e:
+            print(f"  {e}, 请重新输入。")
             continue
-        if '-' in raw or '(' in raw:
-            try:
-                cs = parse_complex_sequence(raw)
-                print("  识别为复杂序列:")
-                print_parse_details(cs)
-                return cs.total_mass, '-'.join(cs.main_chain)
-            except ValueError as e:
-                print(f"  复杂序列解析失败: {e}")
-                # 回退尝试简单序列
-        try:
-            seq, mass = sequence_mass(raw)
-            # 启发式: 归一化 3-letter 字符串长度在 [6,600] 且 3 倍数
-            # 6 = 2 AA, 600 = 200 AA
-            if 6 <= len(seq) <= 600 and len(seq) % 3 == 0:
-                print(f"  识别为序列: {seq} → 分子量 {mass:.4f} Da")
-                return mass, seq
-        except (ValueError, KeyError, IndexError):
-            pass
-        try:
-            mass = float(raw)
-            if mass < 50.0 or mass > 100000.0:
-                print(f"  分子量 {mass:.4f} 超出合理范围 [50, 100000], 请确认。")
-                continue
-            return mass, ""
-        except ValueError:
-            print("  无法识别为序列或分子量, 请重新输入。")
+        if resolved.complex_sequence is not None:
+            print("  识别为复杂序列:")
+            print_parse_details(resolved.complex_sequence)
+        elif resolved.sequence:
+            print(f"  识别为序列: {resolved.sequence} → 分子量 {resolved.mass:.4f} Da")
+        return resolved.mass, resolved.sequence
 
 
 def _prompt_first_iteration(state: SessionState) -> None:
@@ -174,6 +161,22 @@ def _prompt_first_iteration(state: SessionState) -> None:
     if combo_raw and combo_raw not in combo_map_v4_9:
         print(f"  无效输入 '{combo_raw}', 使用默认")
 
+    state.aa_insertion_mode = ("count" if _input_yes_no(
+        "重复插入 (按计数, 如 +6Glu)? [y/N]: ", default=False)
+        else "positional")
+    state.search_side_chain_loss = _input_yes_no(
+        "侧链片段缺失 (C20/AEEA/gGlu)? [y/N]: ", default=False)
+    state.search_cross_combo = _input_yes_no(
+        "联合组合 (缺失+重复插入+修饰)? [y/N]: ", default=False)
+    custom = input("自定义组合 (如 -C20-Glu-Glu +6Glu +Ac) [回车跳过]: ").strip()
+    if custom:
+        try:
+            parse_composition(custom)
+        except ValueError as e:
+            print(f"  自定义组合无效: {e}; 已忽略。")
+            custom = ""
+    state.custom_composition = custom
+
     state.use_unimod = _input_yes_no(
         "启用 Unimod 全量修饰库 (需 data/unimod.db)? [y/N]: ", default=False)
 
@@ -202,8 +205,12 @@ def _run_analysis(state: SessionState) -> AnalysisResult:
         aa_loss_mode=state.aa_loss_mode,
         search_aa_insertion=state.combo_flags[1],
         aa_insertion_count=state.aa_insertion_count,
+        aa_insertion_mode=state.aa_insertion_mode,
         search_byproduct=state.combo_flags[2],
         byproduct_max_count=state.byproduct_max_count,
+        search_side_chain_loss=state.search_side_chain_loss,
+        search_cross_combo=state.search_cross_combo,
+        custom_composition=state.custom_composition or None,
         use_unimod=state.use_unimod,
     )
     elapsed = time.time() - t0

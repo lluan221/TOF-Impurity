@@ -42,7 +42,7 @@ data/unimod.db            ──> _ensure_unimod() ───> analyze(use_unimod
 | 文件 | 角色 | 何时被读 | Schema |
 |---|---|---|---|
 | `data/amino_acids.csv` | 20 标准 + 19 非标氨基酸残基 | 模块导入时 (`_init_data_layer`) | 5 列: code_3, code_1, name, mass_mono, composition |
-| `data/modifications.csv` | 63 修饰 (按 11 类) + N/C 端 + 侧链保护基 | 模块导入时 | 9 列: section, category, name, token, description, mass, unimod_id, applies_to, composition |
+| `data/modifications.csv` | 92 条 category 行 (按 13 类) + N/C 端 + 侧链保护基 (运行时派生 37 条「保护基丢失」+ 4 条缺失的正向 residue = 133) | 模块导入时 | 9 列 + 可选 priority: section, category, name, token, description, mass, unimod_id, applies_to, composition, priority |
 | `data/unimod.db` | Unimod SQLite (~544 KB, 1560 mods + 2826 specs) | `analyze(use_unimod=True)` | SQLite 3 表 (modifications / specificities / metadata) |
 | `data/unimod.xml` | Unimod XML 缓存 (~2.5 MB) | `scripts/build_unimod_db.py` | Unimod 官方 XML |
 | `data/unimod.xml.sha256` | XML 缓存校验码 | `scripts/build_unimod_db.py` | 64 字节 hex |
@@ -76,12 +76,12 @@ Ala,A,Alanine,71.03713,C:3;H:5;N:1;O:1
 ```csv
 # schema_version=2
 # sections (per first column): category | n_term_prefix | c_term_suffix | side_chain_prot
-# columns: section,category,name,token,description,mass,unimod_id,applies_to,composition
-section,category,name,token,description,mass,unimod_id,applies_to,composition
-category,氧化,Oxidation (+O),,甲硫氨酸/色氨酸氧化,15.9949,35,Met;Trp;His;Cys;Tyr;Phe,O:1
-n_term_prefix,,,H-,自由氨基 (H-),0.0000,,,
-c_term_suffix,,,-OH,自由羧酸 (-OH),0.0000,,,
-side_chain_prot,,,Boc,Boc 保护,100.0399,,,
+# columns: section,category,name,token,description,mass,unimod_id,applies_to,composition,priority
+section,category,name,token,description,mass,unimod_id,applies_to,composition,priority
+category,氧化,Oxidation (+O),,甲硫氨酸/色氨酸氧化,15.9949,35,Met;Trp;His;Cys;Tyr;Phe,O:1,90
+n_term_prefix,,,H-,自由氨基 (H-),0.0000,,,,
+c_term_suffix,,,-OH,自由羧酸 (-OH),0.0000,,,,
+side_chain_prot,,,Boc,Boc 保护,100.05246,,,,55
 ```
 
 | 列 | 含义 | 必填 | 例 |
@@ -91,10 +91,11 @@ side_chain_prot,,,Boc,Boc 保护,100.0399,,,
 | `name` | 修饰名 (用于 `analyze` 输出) | 条件 | `Oxidation (+O)` |
 | `token` | 解析 token (N/C 端前缀/侧链保护基用) | 条件 | `H-`, `-OH`, `Boc` |
 | `description` | 中文描述 | ✅ | `甲硫氨酸/色氨酸氧化` |
-| `mass` | 修饰质量 (Da, 4 位小数) | ✅ | `15.9949` |
+| `mass` | 修饰质量 (Da, 5 位小数; 4 位仍兼容) | ✅ | `15.99491` |
 | `unimod_id` | 对应 Unimod 编号 (可空) | ❌ | `35` (Oxidation) |
 | `applies_to` | 适用残基 (分号分隔, 空 = 非特异) | ❌ | `Met;Trp;His;Cys;Tyr;Phe` |
 | `composition` | 修饰分子式, 用于同位素自检 | ❌ | `O:1` |
+| `priority` | v8.3 可能性分 0-100 (高≥70 / 中≥40 / 低<40). 当前所有 category / side_chain 行已填; 空 = 代码 fallback | ❌ | `90` |
 
 `section` 字段决定每行被解析到哪个全局字典:
 
@@ -104,6 +105,13 @@ side_chain_prot,,,Boc,Boc 保护,100.0399,,,
 | `n_term_prefix` | 写入 `M.N_TERM_PREFIXES[token] = (description, mass)` |
 | `c_term_suffix` | 写入 `M.C_TERM_SUFFIXES[token] = (description, mass)` |
 | `side_chain_prot` | 写入 `M._SIDE_CHAIN_PROT_GROUPS[token] = mass` |
+
+> 每个 `side_chain_prot` token 会自动派生两类条目:
+> 正向「X residue」(类别 `保护基残留`, 质量 = `mass`) 和负质量「X 丢失」
+> (类别 `保护基丢失`, 质量 = `-mass`), 分别由 `_install_protection_residue_entries()`
+> / `_install_protection_loss_entries()` 生成. **不要在 CSV 里手写这些派生条目**;
+> 即使手写了, 其 `applies_to` 也会在加载时被 `side_chain_prot` 覆盖.
+> `side_chain_prot.applies_to` 是保护基 ↔ 残基映射的唯一真源.
 
 ## 维护流程
 
@@ -218,9 +226,8 @@ python tests/test_unimod_loader.py # Unimod 集成 (1560 mods 验证)
 | 操作 | 耗时 |
 |---|---|
 | CSV 加载 + 字典 mutate | < 50 ms |
-| PEPTIDE_DBS (39 残基) 重建 | ~150 ms |
-| `analyze()` 无 Unimod | ~600 ms (81850 候选, 纯分子量 24万) |
+| `analyze(combo_mode="off")` | ~2 ms (174 候选; v7.0 删除多肽段前是 1.6 s / 24.7 万候选) |
+| `analyze(K=2, M=2, 22 残基)` | ~0.14 s (subset) / ~0.01 s (truncation) |
 | `analyze(use_unimod=True)` 范围查询 | +5–10 ms (索引加速) |
-| `analyze(search_combinations=True)` | ~30 s (组合爆炸, 仅在确实需要时启用) |
 
 环境: Python 3.14, AMD Ryzen / Intel i5, 单核

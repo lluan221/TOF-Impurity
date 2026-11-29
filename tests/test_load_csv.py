@@ -1,5 +1,4 @@
 """CSV 数据层加载测试."""
-import os
 import sys
 from pathlib import Path
 
@@ -9,28 +8,17 @@ sys.path.insert(0, str(ROOT / "src"))
 from tof import data, modifications, residues
 
 
-def test_inline_fallback_when_forced():
-    """TOF_DATA_FORCE_INLINE=1 时走 inline 路径."""
-    os.environ["TOF_DATA_FORCE_INLINE"] = "1"
-    try:
-        data._init_data_layer()
-        assert "inline" in data._DATA_LAYER_SOURCE
-        assert len(residues.AMINO_ACID_RESIDUE) == 20
-        # 9 原有 + 10 新增 (2026-09-16: Hyp/Cit/Hyl/Nle/Nva/Sar/βAla/Dab/Dap/Phg)
-        assert len(residues.NONSTD_RESIDUE) == 19
-    finally:
-        del os.environ["TOF_DATA_FORCE_INLINE"]
-        data._init_data_layer()  # 恢复 csv 模式
-
-
-def test_csv_load_replaces_inline():
-    """默认环境 (无 inline 强制) CSV 应覆盖 inline. dict 数量应与 CSV 一致."""
-    os.environ.pop("TOF_DATA_FORCE_INLINE", None)
+def test_csv_load():
+    """CSV 加载后 dict 数量应与 CSV 一致."""
     data._init_data_layer()
     assert "csv" in data._DATA_LAYER_SOURCE
     assert len(residues.AMINO_ACID_RESIDUE) == 20
     assert len(residues.NONSTD_RESIDUE) == 19
-    assert len(modifications.ALL_MODIFICATIONS) == 69  # v5.2: 63 → 69 (+二甲胺/Arg→Orn/Cys β-elim/Tyr(Me)/Bn/TFA 共价)
+    # v5.2: 63 → 69 (+二甲胺/Arg→Orn/Cys β-elim/Tyr(Me)/Bn/TFA 共价)
+    # v6.2: 89 → 123 (+17 个保护基残留 + 17 个派生的「保护基丢失」)
+    # v6.3: 123 → 129 (+伪脯未脱除 + 5 条 EDT 清除剂加合物)
+    # v7.0: 129 → 133 (自动补齐 OMe/OEt/OBzl/OtBu 的正向 residue 条目; Z 用历史别名)
+    assert len(modifications.ALL_MODIFICATIONS) == 133
 
 
 def test_nterm_cterm_side_chain_loaded():
@@ -40,7 +28,7 @@ def test_nterm_cterm_side_chain_loaded():
     assert "-NH2" in modifications.C_TERM_SUFFIXES
     assert "-OH" in modifications.C_TERM_SUFFIXES
     assert "Boc" in modifications._SIDE_CHAIN_PROT_GROUPS
-    assert len(modifications._SIDE_CHAIN_PROT_GROUPS) == 20
+    assert len(modifications._SIDE_CHAIN_PROT_GROUPS) == 37
 
 
 def test_composition_parsed_for_modifications():
@@ -50,6 +38,27 @@ def test_composition_parsed_for_modifications():
     assert comp == {"O": 1.0}
     comp = _load_composition_for_mod("Sodium adduct (+Na-H)")
     assert comp == {"Na": 1.0, "H": -1.0}
+
+
+def test_pseudoproline_and_edt_entries():
+    """v6.3: 伪脯未脱除 + EDT 清除剂加合物 — 质量/适用残基钉死."""
+    data._init_data_layer()
+    assert "isotope_warns=0" in data._DATA_LAYER_SOURCE, data._DATA_LAYER_SOURCE
+
+    expected = {
+        "Pseudoproline (Me,MePro) residue":      (40.03132, {"Ser", "Thr"}),
+        "EDT adduct on Ser/Thr (+EDT-H2O)":      (75.98055, {"Ser", "Thr"}),
+        "Cys-EDT mixed disulfide (+EDT-2H)":     (91.97546, {"Cys", "Pen"}),
+        "Trp-EDT adduct (+EDT-2H)":              (91.97546, {"Trp"}),
+        "Cys-EDT-tBu adduct":                    (148.03810, {"Cys", "Pen"}),
+        "Trp-EDT-TFA cyclic adduct":             (171.96283, {"Trp"}),
+    }
+    for name, (mass, applies) in expected.items():
+        assert name in modifications.ALL_MODIFICATIONS, f"{name} 未加载"
+        got = modifications.ALL_MODIFICATIONS[name][0]
+        assert abs(got - mass) < 1e-5, f"{name}: {got} != {mass}"
+        assert set(modifications.MODIFICATION_APPLIES_TO[name]) == applies, \
+            f"{name}: {modifications.MODIFICATION_APPLIES_TO[name]} != {applies}"
 
 
 def test_new_nonstd_residues_parse_and_compute_mass():
@@ -74,10 +83,26 @@ def test_new_nonstd_residues_parse_and_compute_mass():
     assert n == 0, f"isotope 自检警告 {n} 条: {captured}"
 
 
+def test_boc_carbamate_adduct_uses_monoisotopic_mass():
+    """+44 杂质: Boc 脱保护不完全 (氨基甲酸酯) 必须用 CO2 单同位素质量 43.98983,
+    而不是平均分子量 44.0095; 且不限定残基 (所有游离胺都能成氨基甲酸酯)."""
+    from tof.modifications import (ALL_MODIFICATIONS, MODIFICATION_APPLIES_TO,
+                                   MODIFICATION_PRIORITY)
+    name = "Boc deprotection incomplete (+CO2 carbamate)"
+    assert name in ALL_MODIFICATIONS, f"缺少 {name}"
+    assert abs(ALL_MODIFICATIONS[name][0] - 43.98983) < 1e-5, \
+        ALL_MODIFICATIONS[name][0]
+    assert ALL_MODIFICATIONS[name][1] == "保护基残留"
+    assert MODIFICATION_APPLIES_TO[name] == []   # 空 = 所有游离胺
+    assert MODIFICATION_PRIORITY[name] >= 70     # 高
+
+
 if __name__ == "__main__":
-    tests = [test_inline_fallback_when_forced, test_csv_load_replaces_inline,
+    tests = [test_csv_load,
              test_nterm_cterm_side_chain_loaded, test_composition_parsed_for_modifications,
-             test_new_nonstd_residues_parse_and_compute_mass]
+             test_pseudoproline_and_edt_entries,
+             test_new_nonstd_residues_parse_and_compute_mass,
+             test_boc_carbamate_adduct_uses_monoisotopic_mass]
     failed = 0
     for fn in tests:
         try:

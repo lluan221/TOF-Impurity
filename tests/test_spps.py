@@ -61,7 +61,7 @@ def test_bare_masses_gflk():
 def test_intermediate_masses_gflk():
     """中间体 = 裸肽 + 侧链保护基 (Lys-Boc) + N 端 Fmoc."""
     res = spps_cycles("H-Gly-Phe-Leu-Lys-OH")
-    want = [468.21327, 581.29738, 728.36583, 785.38730]
+    want = [468.2261, 581.3103, 728.3787, 785.4002]
     for got, w in zip(_masses(res, "mass_intermediate"), want):
         _assert_close(got, w, msg="intermediate")
     assert res.cycles[0].protections == ("Boc",)
@@ -70,11 +70,11 @@ def test_intermediate_masses_gflk():
 def test_fmoc_column_is_bare_plus_fmoc():
     """带Fmoc 列 = 裸肽 + N 端 Fmoc (无侧链保护基)."""
     res = spps_cycles("H-Gly-Phe-Leu-Lys-OH")
-    want = [368.17337, 481.25748, 628.32593, 685.34740]
+    want = [368.1737, 481.2578, 628.3262, 685.3477]
     for got, w in zip(_masses(res, "mass_fmoc"), want):
         _assert_close(got, w, msg="fmoc")
     for bare, fmoc in zip(_masses(res, "mass_bare"), _masses(res, "mass_fmoc")):
-        _assert_close(fmoc - bare, 222.0678, msg="fmoc-bare")
+        _assert_close(fmoc - bare, 222.06812, msg="fmoc-bare")
 
 
 def test_intermediate_is_fmoc_plus_side_protection():
@@ -86,7 +86,7 @@ def test_intermediate_is_fmoc_plus_side_protection():
     cum = 0.0
     for fmoc, mid, c in zip(_masses(res, "mass_fmoc"),
                             _masses(res, "mass_intermediate"), res.cycles):
-        cum += sum({"Boc": 100.0399}.get(t, 0.0) for t in c.protections)
+        cum += sum({"Boc": 100.05246}.get(t, 0.0) for t in c.protections)
         _assert_close(mid - fmoc, cum, msg=f"cycle {c.cycle}")
 
 
@@ -96,7 +96,7 @@ def test_ac_prefix_last_cycle_has_no_fmoc():
     _assert_close(res.cycles[3].mass_fmoc - res.cycles[3].mass_bare, 0.0,
                   msg="Ac final fmoc-bare")
     # 非末位 cycle 仍是 Fmoc
-    _assert_close(res.cycles[0].mass_fmoc - res.cycles[0].mass_bare, 222.0678,
+    _assert_close(res.cycles[0].mass_fmoc - res.cycles[0].mass_bare, 222.06812,
                   msg="Ac cyc1 fmoc-bare")
 
 
@@ -104,16 +104,17 @@ def test_no_auto_protection_only_fmoc():
     """关掉自动保护基 → 中间体 = 裸肽 + Fmoc."""
     res = spps_cycles("GFLK", auto_protection=False)
     for bare, mid in zip(_masses(res, "mass_bare"), _masses(res, "mass_intermediate")):
-        _assert_close(mid - bare, 222.0678, msg="fmoc only")
+        _assert_close(mid - bare, 222.06812, msg="fmoc only")
 
 
 def test_explicit_protection_overrides_auto():
     """序列显式写的 Lys(Dde) 覆盖自动的 Lys(Boc)."""
     res = spps_cycles("H-Gly-Phe-Leu-Lys(Dde)-OH")
     assert res.cycles[0].protections == ("Dde",)
-    _assert_close(res.cycles[0].mass_intermediate, 514.25777, msg="Dde cyc1")
+    # v6.2: Dde = 164.08378
+    _assert_close(res.cycles[0].mass_intermediate, 532.2575, msg="Dde cyc1")
     # 末个 cycle 中间体 = 裸肽 + Dde + N-Fmoc (偶联完还没脱保护)
-    _assert_close(res.cycles[3].mass_intermediate, 831.43180, msg="Dde final")
+    _assert_close(res.cycles[3].mass_intermediate, 849.4315, msg="Dde final")
 
 
 def test_c_term_amide_shifts_all_masses():
@@ -129,9 +130,9 @@ def test_n_term_acetyl_at_final_cycle_only():
     res = spps_cycles("Ac-GFLK-OH")
     _assert_close(res.final_mass_bare, 505.29020, msg="Ac final bare")
     # cycle 1 中间体仍是 Fmoc (还没接到 Ac)
-    _assert_close(res.cycles[0].mass_intermediate, 468.21327, msg="Ac cyc1")
+    _assert_close(res.cycles[0].mass_intermediate, 468.2261, msg="Ac cyc1")
     # 最后一个 cycle 中间体 = 裸肽 + Boc + Ac (不再有 Fmoc)
-    _assert_close(res.cycles[3].mass_intermediate, 605.33010, msg="Ac cyc4")
+    _assert_close(res.cycles[3].mass_intermediate, 605.3426, msg="Ac cyc4")
 
 
 def test_single_residue():
@@ -258,10 +259,14 @@ def test_protection_candidates_match_functional_group():
     """候选保护基必须对应该残基的官能团 (胺/巯基/羟基/羧基/酰胺)."""
     assert "Boc" in common_protections("Lys")        # 胺
     assert "Dde" in common_protections("Lys")        # 正交胺
-    assert common_protections("Cys") == ("Trt", "StBu", "Acm", "Mob")  # 巯基
-    assert common_protections("Ser") == ("tBu", "Mmt")     # 羟基
-    assert common_protections("Asp") == ("OMe", "OEt", "OBzl", "OtBu")  # 羧基
-    assert common_protections("Asn") == ("Trt",)            # 酰胺
+    for tok in ("Trt", "StBu", "Acm", "Mob", "Npys"):  # 巯基
+        assert tok in common_protections("Cys"), tok
+    for tok in ("tBu", "Mmt", "Bzl"):                  # 羟基
+        assert tok in common_protections("Ser"), tok
+    for tok in ("OMe", "OEt", "OBzl", "OtBu", "OMpe"):  # 羧基
+        assert tok in common_protections("Asp"), tok
+    for tok in ("Trt", "Dmb", "Mbh"):                  # 酰胺
+        assert tok in common_protections("Asn"), tok
     # 胺类候选里不能混进羧基酯 (OtBu/OBzl/OMe/OEt)
     for aa in ("Lys", "His", "Trp", "Arg"):
         for tok in common_protections(aa):
@@ -357,13 +362,14 @@ def test_export_csv_has_bom_and_rows():
 # ------------------------------------------------------------
 
 def test_gui_has_spps_tab_and_fills_table():
-    """GUI: Notebook 有 2 个页签, 计算后表格有行."""
+    """GUI: Notebook 有 SPPS / 序列清洗 / FIO 反向比对页签, 计算后表格有行."""
     from tof.gui import App
     app = App()
     try:
         tabs = [app.notebook.tab(i, "text") for i in app.notebook.tabs()]
-        assert len(tabs) == 2, f"应有 2 个页签, got {tabs}"
         assert any("SPPS" in t for t in tabs), f"应有 SPPS 页签, got {tabs}"
+        assert any("序列清洗" in t for t in tabs), f"应有序列清洗页签, got {tabs}"
+        assert any("反向" in t for t in tabs), f"应有反向比对页签, got {tabs}"
 
         app.var_spps_seq.set("H-Gly-Phe-Leu-Lys-OH")
         app.var_spps_auto.set(True)

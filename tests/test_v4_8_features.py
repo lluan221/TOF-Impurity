@@ -16,11 +16,9 @@ def test_analyze_with_flags():
     r_all_off = analyze(theoretical_mass=theo, observed_mz=mz, charge=1,
                         tolerance_da=0.05,
                         search_single_aa_mod=False,
-                        search_peptide_mod=False,
                         search_multi_mod_k2=False,
                         search_multi_mod_k3=False,
                         search_two_aa=False,
-                        search_peptide_two_mods=False,
                         search_multi_loss=False)
     # 应该没有 combo 类别的候选 (单 AA / 多肽段 / 修饰 仍在, 仅 combo 类被筛掉)
     cats = {c.category for c in r_all_off.candidates}
@@ -34,11 +32,9 @@ def test_analyze_flags_overrides_combo_mode():
                 tolerance_da=0.05,
                 combo_mode="single",
                 search_single_aa_mod=False,
-                search_peptide_mod=False,
                 search_multi_mod_k2=False,
                 search_multi_mod_k3=False,
                 search_two_aa=False,
-                search_peptide_two_mods=False,
                 search_multi_loss=False)
     cats = {c.category for c in r.candidates}
     assert "组合修饰" not in cats, "flag 全 False 应覆盖 combo_mode='single'"
@@ -106,11 +102,13 @@ def test_gui_app_has_3_checkbox_vars_v4_9():
 
 
 def test_gui_treeview_no_name_column():
-    """v4.8: Treeview 删除名称列, 5 列."""
+    """v4.8: Treeview 删除名称列; v8.1 增加「置信」列."""
     from tof.gui import App, _TREE_COLS
     cols = [c[0] for c in _TREE_COLS]
     assert "name" not in cols, f"name 列应删除, got {cols}"
-    assert cols == ["matched", "category", "description", "delta_m", "deviation"]
+    assert cols == ["matched", "category", "description", "m_offset",
+                    "delta_m", "deviation", "confidence",
+                    "plausibility", "group_label"]
 
 
 def test_gui_multi_loss_subframe_hidden_by_default():

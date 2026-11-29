@@ -1,4 +1,4 @@
-# TOF amino acid residue table — schema_version=2
+﻿# TOF amino acid residue table — schema_version=2
 # columns: code_3,code_1,name,mass_mono,composition
 # composition: element:count;... (semicolon-separated; omit zero-count)
 # mass_mono: monoisotopic residue mass (dehydrated, peptide form) — 5-decimal precision

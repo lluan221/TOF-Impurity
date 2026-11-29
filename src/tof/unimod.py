@@ -13,6 +13,7 @@ from .analyze import MatchCandidate  # 后续定义, 运行时解析无问题 (a
 
 
 _UNIMOD_CONN: Optional[sqlite3.Connection] = None
+_UNIMOD_DISABLED: bool = False  # 缺库/坏库后不再反复重试 + 刷 stderr
 
 
 def _resolve_data_path(name: str):
@@ -22,16 +23,19 @@ def _resolve_data_path(name: str):
 
 
 def _ensure_unimod() -> Optional[sqlite3.Connection]:
-    """懒加载 Unimod SQLite. 缺失/损坏则 warn 并返回 None."""
-    global _UNIMOD_CONN
+    """懒加载 Unimod SQLite. 缺失/损坏则 warn 一次并返回 None."""
+    global _UNIMOD_CONN, _UNIMOD_DISABLED
     if _UNIMOD_CONN is not None:
         return _UNIMOD_CONN
+    if _UNIMOD_DISABLED:
+        return None
 
     db_path = _resolve_data_path("unimod.db")
     if not db_path:
         print("[unimod] data/unimod.db not found; "
               "run `python scripts/build_unimod_db.py` to build it",
               file=sys.stderr)
+        _UNIMOD_DISABLED = True
         return None
 
     try:
@@ -42,6 +46,7 @@ def _ensure_unimod() -> Optional[sqlite3.Connection]:
         return conn
     except sqlite3.DatabaseError as e:
         print(f"[unimod] db corrupt ({e}); Unimod search disabled", file=sys.stderr)
+        _UNIMOD_DISABLED = True
         return None
 
 
@@ -104,5 +109,8 @@ def _query_unimod(delta_m: float, eff_tol: float,
             deviation=round(float(dev), 4),
             category="修饰-Unimod",
             matched=abs(dev) <= eff_tol,
+            # 用户显式启用 Unimod → 至少给"中"层, 默认高+中过滤可见
+            plausibility=40,
+            plausibility_reason="Unimod 全量库 (用户启用)",
         ))
     return out

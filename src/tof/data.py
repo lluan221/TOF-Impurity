@@ -1,74 +1,36 @@
-"""CSV 数据层加载 + 同位素自检.
+"""CSV 数据层加载 + schema 校验 + 同位素自检.
 
-- 模块加载时自动尝试从 data/*.csv 加载, 失败/缺失则保留 inline.
-- 加载完成后对每条 AA / 修饰按 composition 反推理论质量, 偏差 > 阈值即 stderr 警告.
-- 公开 API: ``_init_data_layer()`` (模块 import 时跑一次), ``_DATA_LAYER_SOURCE``.
+v8.0: **CSV 是唯一运行时真源**. 缺失 / 损坏 / schema 不符 → 抛 DataLayerError,
+不再静默回落到 inline 表 (residues.py / modifications.py 的 inline 只作 import
+期的 bootstrap, 程序启动后必须被 CSV 覆盖).
 """
 from __future__ import annotations
 
 import csv
-import os
+import re
 import sys
 from pathlib import Path
-from typing import Dict, Optional, Tuple
+from typing import Dict, Iterator, List, Optional, Tuple
 
 from . import constants as C
 from . import modifications as M
 from . import residues as R
 
 # 公开状态: 数据层来源描述 (供测试 / 诊断)
-_DATA_LAYER_SOURCE: str = "inline"
+_DATA_LAYER_SOURCE: str = "uninitialized"
 
 
-def _snapshot_inline_tables() -> dict:
-    """记录 import 时的 inline 表快照 (CSV 加载/失败后能完整还原)."""
-    return {
-        "aa": dict(R.AMINO_ACID_RESIDUE),
-        "nonstd": dict(R.NONSTD_RESIDUE),
-        "aa1": dict(R.AA_1TO3),
-        "mods": {cat: dict(items) for cat, items in M.MODIFICATIONS.items()},
-        "all_mods": dict(M.ALL_MODIFICATIONS),
-        "mod_applies": {k: list(v) for k, v in M.MODIFICATION_APPLIES_TO.items()},
-        "nterm": dict(M.N_TERM_PREFIXES),
-        "cterm": dict(M.C_TERM_SUFFIXES),
-        "side": dict(M._SIDE_CHAIN_PROT_GROUPS),
-        "side_applies": dict(M._SIDE_CHAIN_PROT_APPLIES_TO),
-    }
+class DataLayerError(RuntimeError):
+    """CSV 缺失 / schema 不符 / 加载失败."""
 
 
-# 在 CSV 加载之前拍快照 (模块底部 _init_data_layer 会 mutate 这些 dict)
-_INLINE_SNAPSHOT = _snapshot_inline_tables()
-
-
-def _restore_inline_tables() -> None:
-    """把数据表原地还原成 import 时的 inline 版本 (保持 from-import 引用)."""
-    snap = _INLINE_SNAPSHOT
-    R.AMINO_ACID_RESIDUE.clear()
-    R.AMINO_ACID_RESIDUE.update(snap["aa"])
-    R.NONSTD_RESIDUE.clear()
-    R.NONSTD_RESIDUE.update(snap["nonstd"])
-    R.AA_1TO3.clear()
-    R.AA_1TO3.update(snap["aa1"])
-
-    M.MODIFICATIONS.clear()
-    for cat, items in snap["mods"].items():
-        M.MODIFICATIONS[cat] = dict(items)
-    M.ALL_MODIFICATIONS.clear()
-    M.ALL_MODIFICATIONS.update(snap["all_mods"])
-    M.MODIFICATION_APPLIES_TO.clear()
-    M.MODIFICATION_APPLIES_TO.update(
-        {k: list(v) for k, v in snap["mod_applies"].items()})
-    M.N_TERM_PREFIXES.clear()
-    M.N_TERM_PREFIXES.update(snap["nterm"])
-    M.C_TERM_SUFFIXES.clear()
-    M.C_TERM_SUFFIXES.update(snap["cterm"])
-    M._SIDE_CHAIN_PROT_GROUPS.clear()
-    M._SIDE_CHAIN_PROT_GROUPS.update(snap["side"])
-    M._SIDE_CHAIN_PROT_APPLIES_TO.clear()
-    M._SIDE_CHAIN_PROT_APPLIES_TO.update(snap["side_applies"])
-
-    _AA_COMP.clear()
-    _MOD_COMP.clear()
+AMINO_HEADER = ["code_3", "code_1", "name", "mass_mono", "composition"]
+MOD_HEADER = ["section", "category", "name", "token", "description",
+              "mass", "unimod_id", "applies_to", "composition", "priority"]
+MOD_HEADER_LEGACY = MOD_HEADER[:-1]   # v8.2 及以前的 9 列 CSV 仍可加载
+MOD_SCHEMA_VERSION = 2
+REQUIRED_SECTIONS = {"category", "n_term_prefix", "c_term_suffix",
+                     "side_chain_prot"}
 
 
 def _resolve_data_path(name: str) -> Optional[Path]:
@@ -118,7 +80,7 @@ def _format_composition(comp: Optional[Dict[str, float]]) -> str:
 
 def _mass_from_composition(comp: Dict[str, float]) -> float:
     """按原子量反推理论质量. 缺失键报 KeyError (开发期应保证 ATOMIC 覆盖)."""
-    return round(sum(C.ATOMIC[k] * v for k, v in comp.items()), 4)
+    return round(sum(C.ATOMIC[k] * v for k, v in comp.items()), 5)
 
 
 def _parse_applies_to(s: str) -> list:
@@ -135,12 +97,9 @@ def _parse_applies_to(s: str) -> list:
 # CSV 加载
 # ------------------------------------------------------------
 
-def _load_amino_acids_csv(path: Path) -> None:
-    """覆盖 R.AMINO_ACID_RESIDUE / R.NONSTD_RESIDUE / R.AA_1TO3."""
-    standard: Dict[str, float] = {}
-    nonstandard: Dict[str, float] = {}
-    one_to_three: Dict[str, str] = {}
-
+def _iter_csv_rows(path: Path, *, min_cols: int = 1,
+                   columns_desc: str = "") -> Iterator[List[str]]:
+    """逐行读 CSV: 去 BOM / 跳过空行和 # 注释 / 跳过 header / 校验列数."""
     with open(path, encoding="utf-8-sig", newline="") as f:
         reader = csv.reader(f)
         header_seen = False
@@ -149,26 +108,85 @@ def _load_amino_acids_csv(path: Path) -> None:
                 continue
             if not header_seen:
                 header_seen = True
-                continue  # 跳过列名行
-            # 防御: CSV 行少于 5 列时给友好错误 (用户加新残基时常见)
-            if len(row) < 5:
+                continue
+            if len(row) < min_cols:
+                desc = f" ({columns_desc})" if columns_desc else ""
                 raise ValueError(
-                    f"amino_acids.csv 第 {reader.line_num} 行需要 5 列 "
-                    f"(code_3, code_1, name, mass_mono, composition), "
-                    f"实际 {len(row)} 列: {row}"
-                )
-            code3, code1, _name, mass_str, _comp = row[0], row[1], row[2], row[3], row[4]
-            mass = float(mass_str)
-            # 通过与原 inline 对比决定归入 standard / nonstandard
-            # 优先 NONSTD: Sec/Pyl 有 1-letter 码, 不能错归 standard
-            if code3 in R.NONSTD_RESIDUE:
-                nonstandard[code3] = mass
-            elif code3 in R.AMINO_ACID_RESIDUE or (code1 and code1 in R.AA_1TO3):
-                standard[code3] = mass
-            else:
-                nonstandard[code3] = mass
-            if code1:
-                one_to_three[code1] = code3
+                    f"{path.name} 第 {reader.line_num} 行需要 {min_cols} 列{desc}, "
+                    f"实际 {len(row)} 列: {row}")
+            yield row
+
+
+def _validate_header(path: Path, expected: List[str], label: str) -> None:
+    """校验首个非注释行 = 期望列名 (大小写/BOM/空格容错)."""
+    with open(path, encoding="utf-8-sig", newline="") as f:
+        for row in csv.reader(f):
+            if not row or row[0].startswith("#"):
+                continue
+            got = [str(c).strip() for c in row]
+            if got != expected:
+                raise DataLayerError(
+                    f"{label} 列名不符: 期望 {expected}, 实际 {got}")
+            return
+    raise DataLayerError(f"{label} 为空 (没有 header)")
+
+
+def _validate_mod_header(path: Path) -> None:
+    """modifications.csv header: 10 列 (priority) 或旧 9 列都接受."""
+    with open(path, encoding="utf-8-sig", newline="") as f:
+        for row in csv.reader(f):
+            if not row or row[0].startswith("#"):
+                continue
+            got = [str(c).strip() for c in row]
+            if got in (MOD_HEADER, MOD_HEADER_LEGACY):
+                return
+            raise DataLayerError(
+                f"modifications.csv 列名不符: 期望 {MOD_HEADER} "
+                f"或旧版 {MOD_HEADER_LEGACY}, 实际 {got}")
+    raise DataLayerError("modifications.csv 为空 (没有 header)")
+
+
+def _validate_schema_version(path: Path) -> None:
+    """校验 modifications.csv 的 schema_version 注释."""
+    with open(path, encoding="utf-8-sig", newline="") as f:
+        for _ in range(10):
+            line = f.readline()
+            if not line:
+                break
+            m = re.search(r"schema_version\s*=\s*(\d+)", line)
+            if m:
+                got = int(m.group(1))
+                if got != MOD_SCHEMA_VERSION:
+                    raise DataLayerError(
+                        f"modifications.csv schema_version={got}, "
+                        f"本程序需要 {MOD_SCHEMA_VERSION}")
+                return
+    raise DataLayerError("modifications.csv 缺少 schema_version 注释")
+
+
+def _load_amino_acids_csv(path: Path) -> None:
+    """覆盖 R.AMINO_ACID_RESIDUE / R.NONSTD_RESIDUE / R.AA_1TO3."""
+    _validate_header(path, AMINO_HEADER, "amino_acids.csv")
+    _invalidate_composition_cache()
+    standard: Dict[str, float] = {}
+    nonstandard: Dict[str, float] = {}
+    one_to_three: Dict[str, str] = {}
+
+    for row in _iter_csv_rows(
+            path, min_cols=5,
+            columns_desc="code_3, code_1, name, mass_mono, composition"):
+        code3, code1, _name, mass_str, _comp = row[0], row[1], row[2], row[3], row[4]
+        mass = float(mass_str)
+        # 通过与原 inline 对比决定归入 standard / nonstandard
+        # 优先 NONSTD: Sec/Pyl 有 1-letter 码, 不能错归 standard
+        if code3 in R.NONSTD_RESIDUE:
+            nonstandard[code3] = mass
+        elif code3 in R.AMINO_ACID_RESIDUE or (code1 and code1 in R.AA_1TO3):
+            standard[code3] = mass
+        else:
+            nonstandard[code3] = mass
+        if code1:
+            one_to_three[code1] = code3
 
     R.AMINO_ACID_RESIDUE.clear()
     R.AMINO_ACID_RESIDUE.update(standard)
@@ -181,61 +199,80 @@ def _load_amino_acids_csv(path: Path) -> None:
 def _load_modifications_csv(path: Path) -> None:
     """覆盖 M.MODIFICATIONS / M.ALL_MODIFICATIONS / M.MODIFICATION_APPLIES_TO /
     M.N_TERM_PREFIXES / M.C_TERM_SUFFIXES / M._SIDE_CHAIN_PROT_GROUPS."""
+    _validate_mod_header(path)
+    _validate_schema_version(path)
+    _invalidate_composition_cache()
     new_mods: Dict[str, Dict[str, float]] = {}
     new_applies: Dict[str, list] = {}
     new_nterm: Dict[str, tuple] = {}
     new_cterm: Dict[str, tuple] = {}
     new_side: Dict[str, float] = {}
     new_side_applies: Dict[str, Tuple[str, ...]] = {}
+    new_priority: Dict[str, int] = {}
+    sections_seen: set = set()
 
-    with open(path, encoding="utf-8-sig", newline="") as f:
-        reader = csv.reader(f)
-        header_seen = False
-        for row in reader:
-            if not row or row[0].startswith("#"):
-                continue
-            if not header_seen:
-                header_seen = True
-                continue
-            # 防御: 行少于 9 列时给友好错误 (用户加新修饰常见)
-            if len(row) < 9:
-                raise ValueError(
-                    f"modifications.csv 第 {reader.line_num} 行需要 9 列 "
-                    f"(section, category, name, token, desc, mass, uid, "
-                    f"applies_to, composition), 实际 {len(row)} 列: {row}"
-                )
-            section = row[0]
-            cat = row[1]
-            name = row[2]
-            token = row[3]
-            desc = row[4]
-            mass = float(row[5]) if row[5] else 0.0
-            _uid = row[6]
-            applies = _parse_applies_to(row[7])
-            comp = _parse_composition(row[8])
+    for row in _iter_csv_rows(
+            path, min_cols=9,
+            columns_desc="section, category, name, token, desc, mass, uid, "
+                         "applies_to, composition [, priority]"):
+        section = row[0]
+        cat = row[1]
+        name = row[2]
+        token = row[3]
+        desc = row[4]
+        mass = float(row[5]) if row[5] else 0.0
+        _uid = row[6]
+        applies = _parse_applies_to(row[7])
+        comp = _parse_composition(row[8])
+        priority: Optional[int] = None
+        if len(row) >= 10 and row[9].strip():
+            try:
+                pv = float(row[9].strip())
+            except ValueError as e:
+                raise DataLayerError(
+                    f"modifications.csv priority 不是数字: {row[9]!r} "
+                    f"(条目 {name!r})") from e
+            # BUG 教训: int(float("10.5")) 会静默截断成 10
+            if not pv.is_integer():
+                raise DataLayerError(
+                    f"modifications.csv priority 必须是整数: {row[9]!r} "
+                    f"(条目 {name!r})")
+            priority = int(pv)
+            if not (0 <= priority <= 100):
+                raise DataLayerError(
+                    f"modifications.csv priority 必须在 0..100: "
+                    f"{priority} (条目 {name!r})")
+        sections_seen.add(section)
 
-            if section == "category":
-                new_mods.setdefault(cat, {})[name] = mass
-                new_applies[name] = applies
-            elif section == "n_term_prefix":
-                new_nterm[token] = (desc, mass)
-            elif section == "c_term_suffix":
-                new_cterm[token] = (desc, mass)
-            elif section == "side_chain_prot":
-                new_side[token] = mass
-                new_side_applies[token] = tuple(applies)
+        if section == "category":
+            new_mods.setdefault(cat, {})[name] = mass
+            new_applies[name] = applies
+            if priority is not None:
+                new_priority[name] = priority
+        elif section == "n_term_prefix":
+            new_nterm[token] = (desc, mass)
+        elif section == "c_term_suffix":
+            new_cterm[token] = (desc, mass)
+        elif section == "side_chain_prot":
+            new_side[token] = mass
+            new_side_applies[token] = tuple(applies)
+            if priority is not None:
+                new_priority[token] = priority
+
+    missing = REQUIRED_SECTIONS - sections_seen
+    if missing:
+        raise DataLayerError(
+            f"modifications.csv 缺少必需的 section: {sorted(missing)}")
 
     # 顶层 mutate (保持 from-import 引用, 与 v3.0 兼容)
-    for cat_name in list(M.MODIFICATIONS.keys()):
-        M.MODIFICATIONS[cat_name].clear()
+    # 整体重建: CSV 之外的分类也删掉, 避免 "半 CSV 半手工" 的残留
+    M.MODIFICATIONS.clear()
     for cat_name, items in new_mods.items():
-        target = M.MODIFICATIONS.setdefault(cat_name, {})
-        target.clear()
-        target.update(items)
+        M.MODIFICATIONS[cat_name] = dict(items)
 
     M.ALL_MODIFICATIONS.clear()
     M.ALL_MODIFICATIONS.update({
-        name: (round(float(mass), 4), cat)
+        name: (round(float(mass), 5), cat)
         for cat, items in new_mods.items()
         for name, mass in items.items()
     })
@@ -252,6 +289,17 @@ def _load_modifications_csv(path: Path) -> None:
     M._SIDE_CHAIN_PROT_GROUPS.update(new_side)
     M._SIDE_CHAIN_PROT_APPLIES_TO.clear()
     M._SIDE_CHAIN_PROT_APPLIES_TO.update(new_side_applies)
+
+    # v8.3: 可选 priority 列 → 可能性分; 派生条目在下面继承 token 的分.
+    M.MODIFICATION_PRIORITY.clear()
+    M.MODIFICATION_PRIORITY.update(new_priority)
+
+    # v6.1: 保护基丢失条目由 side_chain_prot 派生; ALL_MODIFICATIONS 刚被
+    # CSV 整体重建, 需要重新安装一遍.
+    M._install_protection_loss_entries()
+    # v7.0: 正向「X residue」条目 / applies_to 也以 side_chain_prot 为准,
+    # 避免 SPPS 下拉候选与杂质解析候选两套映射分叉.
+    M._install_protection_residue_entries()
 
 
 # ------------------------------------------------------------
@@ -279,10 +327,10 @@ def _isotope_self_check() -> int:
             print(f"[isotope] {kind} '{name}': 缺原子量 {e}", file=sys.stderr)
             warnings += 1
             return
-        diff = abs(round(table_mass, 4) - theoretical)
+        diff = abs(round(table_mass, 5) - theoretical)
         if diff > C.ISOTOPE_TOL:
-            print(f"[isotope] {kind} '{name}': 表 {table_mass:.4f} vs 重算 {theoretical:.4f}, "
-                  f"差 {diff:.4f} Da (阈值 {C.ISOTOPE_TOL})",
+            print(f"[isotope] {kind} '{name}': 表 {table_mass:.5f} vs 重算 {theoretical:.5f}, "
+                  f"差 {diff:.5f} Da (阈值 {C.ISOTOPE_TOL})",
                   file=sys.stderr)
             warnings += 1
 
@@ -298,62 +346,88 @@ def _isotope_self_check() -> int:
             comp = _load_composition_for_mod(name)
             check(name, mass, comp, "修饰")
 
+    # v8.3.1: 端基 / 侧链保护基行也要验 (此前只查 category 段,
+    # -NHCH3 的 composition 少 1 个 H 一直没被发现).
+    for token, (_desc, mass) in M.N_TERM_PREFIXES.items():
+        check(token, mass, _load_composition_for_mod(token), "N端")
+    for token, (_desc, mass) in M.C_TERM_SUFFIXES.items():
+        check(token, mass, _load_composition_for_mod(token), "C端")
+    for token, mass in M._SIDE_CHAIN_PROT_GROUPS.items():
+        check(token, mass, _load_composition_for_mod(token), "侧链保护基")
+
     return warnings
 
 
-# composition 反查表 (运行时填充, 避免重复读 CSV)
+def _protection_consistency_check() -> int:
+    """检查保护基 ↔ 残基映射是否与 side_chain_prot 单一真源一致.
+
+    Returns:
+        不一致条数 (0 = 全部一致). 只打印不一致项, 不阻塞加载.
+    """
+    warnings = 0
+    for token, applies in M._SIDE_CHAIN_PROT_APPLIES_TO.items():
+        expected = list(applies)
+        for name in (M.protection_residue_name(token),
+                     M.protection_loss_name(token)):
+            got = M.MODIFICATION_APPLIES_TO.get(name)
+            if got is None:
+                continue
+            if list(got) != expected:
+                print(f"[prot] '{name}': {got} != side_chain_prot {expected}",
+                      file=sys.stderr)
+                warnings += 1
+    return warnings
+
+
+# composition 反查表 (一次读入; 旧实现每次查找都重扫整份 CSV → 自检 O(N²))
 _AA_COMP: Dict[str, Optional[Dict[str, float]]] = {}
 _MOD_COMP: Dict[str, Optional[Dict[str, float]]] = {}
+_COMP_CACHE_READY = False
+
+
+def _invalidate_composition_cache() -> None:
+    global _COMP_CACHE_READY
+    _AA_COMP.clear()
+    _MOD_COMP.clear()
+    _COMP_CACHE_READY = False
+
+
+def _ensure_composition_cache() -> None:
+    """一次性读取两份 CSV 的 composition 列, 填充反查表."""
+    global _COMP_CACHE_READY
+    if _COMP_CACHE_READY:
+        return
+
+    aa_path = _resolve_data_path("amino_acids.csv")
+    if aa_path:
+        for row in _iter_csv_rows(aa_path):
+            if len(row) >= 5:
+                _AA_COMP[row[0]] = _parse_composition(row[4])
+
+    mod_path = _resolve_data_path("modifications.csv")
+    if mod_path:
+        for row in _iter_csv_rows(mod_path):
+            if len(row) < 9:
+                continue
+            if row[0] == "category":
+                _MOD_COMP[row[2]] = _parse_composition(row[8])
+            elif row[0] in ("n_term_prefix", "c_term_suffix", "side_chain_prot"):
+                # 非 category 段用 token 作 key (name 列为空), 让自检也能覆盖
+                _MOD_COMP[row[3]] = _parse_composition(row[8])
+
+    _COMP_CACHE_READY = True
 
 
 def _load_composition_for_aa(code3: str) -> Optional[Dict[str, float]]:
-    """懒加载: 从 amino_acids.csv 读 code3 的 composition."""
-    if code3 in _AA_COMP:
-        return _AA_COMP[code3]
-    path = _resolve_data_path("amino_acids.csv")
-    if not path:
-        _AA_COMP[code3] = None
-        return None
-    with open(path, encoding="utf-8-sig", newline="") as f:
-        reader = csv.reader(f)
-        header_seen = False
-        for row in reader:
-            if not row or row[0].startswith("#"):
-                continue
-            if not header_seen:
-                header_seen = True
-                continue
-            if row[0] == code3:
-                comp = _parse_composition(row[4])
-                _AA_COMP[code3] = comp
-                return comp
-    _AA_COMP[code3] = None
-    return None
+    """从缓存读 code3 的 composition (首次调用时一次性加载两份 CSV)."""
+    _ensure_composition_cache()
+    return _AA_COMP.get(code3)
 
 
 def _load_composition_for_mod(name: str) -> Optional[Dict[str, float]]:
-    """懒加载: 从 modifications.csv 读 name 的 composition."""
-    if name in _MOD_COMP:
-        return _MOD_COMP[name]
-    path = _resolve_data_path("modifications.csv")
-    if not path:
-        _MOD_COMP[name] = None
-        return None
-    with open(path, encoding="utf-8-sig", newline="") as f:
-        reader = csv.reader(f)
-        header_seen = False
-        for row in reader:
-            if not row or row[0].startswith("#"):
-                continue
-            if not header_seen:
-                header_seen = True
-                continue
-            if row[0] == "category" and row[2] == name:
-                comp = _parse_composition(row[8])
-                _MOD_COMP[name] = comp
-                return comp
-    _MOD_COMP[name] = None
-    return None
+    """从缓存读修饰 name 的 composition."""
+    _ensure_composition_cache()
+    return _MOD_COMP.get(name)
 
 
 # ------------------------------------------------------------
@@ -361,40 +435,35 @@ def _load_composition_for_mod(name: str) -> Optional[Dict[str, float]]:
 # ------------------------------------------------------------
 
 def _init_data_layer() -> None:
-    """模块加载时调用. 优先用 CSV 替换 inline, 失败则保留 inline.
-
-    环境变量 ``TOF_DATA_FORCE_INLINE=1`` 强制走 inline (测试用).
-    """
+    """模块加载时调用. CSV 是唯一运行时真源; 缺失/损坏 → DataLayerError."""
     global _DATA_LAYER_SOURCE
-
-    if os.environ.get("TOF_DATA_FORCE_INLINE") == "1":
-        # v6.0: 运行期调用也要真正还原 inline (之前只改 source 标签,
-        # 已经加载过 CSV 的进程仍用 CSV 数据)
-        _restore_inline_tables()
-        _DATA_LAYER_SOURCE = "inline (forced)"
-        return
 
     aa_path = _resolve_data_path("amino_acids.csv")
     mods_path = _resolve_data_path("modifications.csv")
-    if not aa_path or not mods_path:
-        _restore_inline_tables()
-        _DATA_LAYER_SOURCE = "inline (CSV not found)"
-        return  # 找不到 CSV, 保留 inline
+    missing = [name for name, p in (("amino_acids.csv", aa_path),
+                                    ("modifications.csv", mods_path))
+               if not p]
+    if missing:
+        raise DataLayerError(
+            f"缺少数据文件 data/{', data/'.join(missing)}; "
+            "onedir 用户请确认 _internal/data/ 下存在这些 CSV. "
+            "v8.0 起不再回落到 inline 表.")
+    assert aa_path and mods_path
 
     try:
         _load_amino_acids_csv(aa_path)
         _load_modifications_csv(mods_path)
+    except DataLayerError:
+        raise
     except Exception as e:
-        print(f"[data] CSV load failed ({type(e).__name__}: {e}); using inline",
-              file=sys.stderr)
-        # v6.0: 加载可能只完成一半 (AA 已覆盖, 修饰还没) → 整体回滚到 inline,
-        # 避免"半 CSV 半 inline"的混合状态
-        _restore_inline_tables()
-        _DATA_LAYER_SOURCE = f"inline (CSV load failed: {type(e).__name__})"
-        return
+        raise DataLayerError(
+            f"数据层加载失败 ({type(e).__name__}: {e}); "
+            "请检查 data/*.csv 的编码/列数/schema_version") from e
 
     n_warn = _isotope_self_check()
-    _DATA_LAYER_SOURCE = f"csv ({aa_path.name}, {mods_path.name}, isotope_warns={n_warn})"
+    _protection_consistency_check()
+    _DATA_LAYER_SOURCE = (
+        f"csv ({aa_path.name}, {mods_path.name}, isotope_warns={n_warn})")
 
 
 # 在 import 时立即跑一次

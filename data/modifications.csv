@@ -1,111 +1,159 @@
 ﻿# TOF modifications table — schema_version=2
 # sections per first column: category | n_term_prefix | c_term_suffix | side_chain_prot
-# columns: section,category,name,token,description,mass,unimod_id,applies_to,composition
+# columns: section,category,name,token,description,mass,unimod_id,applies_to,composition,priority
+# priority (v8.3, optional 0-100): 0-39 低 / 40-69 中 / 70-100 高; 空 = 用代码默认
 # applies_to: AA1;AA2;... (semicolon-separated)
 # composition: element:count;... (semicolon-separated; H_removed = additional H atoms)
-section,category,name,token,description,mass,unimod_id,applies_to,composition
-category,氧化,Oxidation (+O),,甲硫氨酸/色氨酸氧化,15.9949,35,Met;Trp;His;Cys;Tyr;Phe,O:1
-category,氧化,Double oxidation (+2O),,二次氧化,31.9898,,Met;Trp;Cys,O:2
-category,氧化,Triple oxidation (+3O),,三次氧化,47.9847,,Met,O:3
-category,脱水/环化,Dehydration (-H2O),,脱水,-18.0106,23,Ser;Thr;Asp;Asn;Glu;Gln,H:-2;O:-1
-category,脱水/环化,Aspartimide formation (-H2O),,天冬氨酸亚胺形成,-18.0106,,Asp,H:-2;O:-1
-category,脱水/环化,Asparaginimide formation (-NH3),,天冬酰胺亚胺形成,-17.0265,,Asn,N:-1;H:-3
-category,脱水/环化,Glutaminimide formation (-NH3),,谷氨酰胺亚胺形成,-17.0265,,Gln,N:-1;H:-3
-category,脱水/环化,Cys β-elimination (-H2S),,Cys 脱水生成脱氢丙氨酸 (dehydroAla),-33.9877,,Cys,H:-2;S:-1
-category,盐加合物,Sodium adduct (+Na-H),,钠加合物,21.9819,30,,Na:1;H:-1
-category,盐加合物,Potassium adduct (+K-H),,钾加合物,37.9559,38,,K:1;H:-1
-category,盐加合物,Ammonium adduct (+NH4-H),,铵加合物,18.0338,,,N:1;H:3;H_removed:1
-category,盐加合物,Carbon dioxide adduct (+CO2),,二氧化碳加合物 (氨基甲酸氢盐 / LC-MS 流动相残留),44.0095,,,
-category,盐加合物,TFA adduct,,三氟乙酸加合物,113.9929,,,
-category,盐加合物,Acetate adduct,,乙酸加合物,59.0139,,,
-category,盐加合物,Formate adduct,,甲酸加合物,44.9977,,,
-category,保护基残留,Boc residue,,Boc 保护基残留,100.0399,,Lys;His;Trp;Cys;Ser;Thr;Tyr;Asp;Glu,
-category,保护基残留,Fmoc residue,,Fmoc 保护基残留,222.0678,,Lys;His;Cys,
-category,保护基残留,tBu residue,,叔丁基保护基残留,56.0626,,Ser;Thr;Tyr;Asp;Glu;Cys,
-category,保护基残留,Trt residue,,Trt 保护基残留,242.1096,,Cys;His;Asn;Gln,
-category,保护基残留,Pbf residue,,Pbf 保护基残留,252.0916,,Arg,
-category,保护基残留,Pmc residue,,Pmc 保护基残留,194.1055,,Arg,
-category,保护基残留,Tos residue,,Tosyl 保护基残留,154.0191,,Arg;His,
-category,保护基残留,Dde residue,,Dde 保护基残留,146.0844,,Lys,
-category,保护基残留,ivDde residue,,ivDde 保护基残留,174.1157,,Lys,
-category,保护基残留,Alloc residue,,Alloc 保护基残留,84.0211,,Lys,
-category,保护基残留,Allyl residue,,Alloc 部分脱除 (N-烯丙基残留),40.0313,,Lys,
-category,保护基残留,Propyl residue,,Alloc 过还原 (N-丙基残留),42.0470,,Lys,
-category,保护基残留,Fmoc fluorene residue,,Fmoc 脱保护 DBF 加合物,165.0704,,,
-category,保护基残留,Mmt residue,,Mmt 保护基残留,246.1049,,Cys;Lys;His,
-category,保护基残留,Mtt residue,,Mtt 保护基残留,213.1154,,Cys;Lys;His,
-category,保护基残留,StBu residue,,S-叔丁基硫保护,88.0354,,Cys,
-category,保护基残留,Acm residue,,乙酰氨基甲基保护,71.0371,,Cys,
-category,保护基残留,Mob residue,,对甲氧基苄基保护,108.0211,,Cys,
-category,保护基残留,Z (Cbz) residue,,苄氧羰基保护,134.0368,,Lys;His;Cys,
-category,保护基残留,Tyr(Me) demethylation (-CH2),,Tyr(O-Me) 脱甲基 (碱性条件丢失保护基),-14.0157,,Tyr(Me),C:-1;H:-2
-category,保护基残留,Benzylation (+Bn),,苄基化 (N-/O-/S- 上 Bn 残留),90.0470,,Lys;Cys;Ser;Thr;Tyr,C:7;H:6
-category,保护基残留,TFA covalent modification (+CF3CO),,TFA 共价修饰 (TFA/哌啶/脱保护副反应产物),95.9823,,Lys;His;Cys;Ser;Thr;Tyr,C:2;F:3;O:1;H:-1
-category,保护基残留,Ac (Acetylation),,乙酰化,42.0106,1,,C:2;H:2;O:1
-category,保护基残留,Formylation (CHO),,甲酰化,28.0101,,,
-category,氨基酸转化,Deamidation (Asn→Asp / Gln→Glu),,脱酰胺,0.9840,7,Asn;Gln,N:-1;H:-1;O:1
-category,氨基酸转化,Citrulline (Arg→Cit),,精氨酸→瓜氨酸转化,0.9840,,Arg,N:-1;H:-1;O:1
-category,氨基酸转化,Piperidine amide (Asp/Glu),,Asp/Glu 侧链与哌啶形成酰胺 (Fmoc 脱保护副反应),67.0786,,Asp;Glu,C:5;H:9;N:1;O:-1
-category,氨基酸转化,Arg to Orn (deguanidination),,精氨酸脱胍基 (arginase / 酸水解副反应),-43.0296,,Arg,C:-1;N:-2;H:-3
-category,氨基酸转化,Dimethylamine amide (Asp/Glu),,Asp/Glu 侧链与二甲胺形成 N-N-二甲基酰胺 (DMF 降解或 DMA 残留副反应),27.0473,,Asp;Glu,C:2;H:5;N:1;O:-1
-category,二硫键,Disulfide bond (-2H),,二硫键形成 (一对 Cys),-2.0157,39,Cys,H:-2
-category,其他,Methylation (+CH2),,甲基化,14.0157,34,,C:1;H:2
-category,其他,Dimethylation (+2CH2),,二甲基化,28.0313,36,,C:2;H:4
-category,其他,Carbamylation (+CONH2),,氨甲酰化,43.0058,,,
-category,其他,Glycation (+C2H2O),,糖化,58.0055,,,
+section,category,name,token,description,mass,unimod_id,applies_to,composition,priority
+category,氧化,Oxidation (+O),,甲硫氨酸/色氨酸氧化,15.9949,35,Met;Trp;His;Cys;Tyr;Phe,O:1,90
+category,氧化,Double oxidation (+2O),,二次氧化,31.9898,,Met;Trp;Cys,O:2,85
+category,氧化,Triple oxidation (+3O),,三次氧化,47.9847,,Met,O:3,85
+category,脱水/环化,Dehydration (-H2O),,脱水,-18.0106,23,Ser;Thr;Asp;Asn;Glu;Gln,H:-2;O:-1,85
+category,脱水/环化,Aspartimide formation (-H2O),,天冬氨酸亚胺形成,-18.0106,,Asp,H:-2;O:-1,85
+category,脱水/环化,Asparaginimide formation (-NH3),,天冬酰胺亚胺形成,-17.0265,,Asn,N:-1;H:-3,85
+category,脱水/环化,Glutaminimide formation (-NH3),,谷氨酰胺亚胺形成,-17.0265,,Gln,N:-1;H:-3,85
+category,脱水/环化,Cys β-elimination (-H2S),,Cys 脱水生成脱氢丙氨酸 (dehydroAla),-33.9877,,Cys,H:-2;S:-1,85
+category,盐加合物,Sodium adduct (+Na-H),,钠加合物,21.9819,30,,Na:1;H:-1,42
+category,盐加合物,Potassium adduct (+K-H),,钾加合物,37.9559,38,,K:1;H:-1,42
+category,盐加合物,Ammonium adduct (+NH4-H),,铵加合物,17.02656,,,N:1;H:3,42
+category,保护基残留,Boc deprotection incomplete (+CO2 carbamate),,Boc 脱保护不完全 (氨基甲酸中间体) / Trp 氨基甲酸酯 (Yang2016 Ch3.1) / CO2 流动相残留,43.98983,,,C:1;O:2,70
+category,盐加合物,TFA adduct,,三氟乙酸加合物,113.9929,,,C:2;H:1;F:3;O:2,42
+category,盐加合物,Acetate adduct,,乙酸加合物,59.01331,,,C:2;H:3;O:2,42
+category,盐加合物,Formate adduct,,甲酸加合物,44.9977,,,C:1;H:1;O:2,42
+category,保护基残留,Boc residue,,Boc 保护基残留,100.05246,,Lys;Orn;Dab;Dap;Hyl;His;Trp;Pyl;AEEA,C:5;H:8;O:2,55
+category,保护基残留,Fmoc residue,,Fmoc 保护基残留,222.06812,,,C:15;H:10;O:2,50
+category,保护基残留,tBu residue,,叔丁基保护基残留,56.06264,,Ser;Thr;Tyr;Hyp,C:4;H:8,55
+category,保护基残留,Trt residue,,Trt 保护基残留,242.10962,,Cys;Pen;Sec;His;Trp;Asn;Gln,C:19;H:14,55
+category,保护基残留,Pbf residue,,Pbf 保护基残留,252.08208,,Arg;Cit,C:13;H:16;O:3;S:1,55
+category,保护基残留,Pmc residue,,Pmc 保护基残留,266.09774,,Arg;Cit;Trp,C:14;H:18;O:3;S:1,45
+category,保护基残留,Tos residue,,Tosyl 保护基残留,154.00887,,His;Trp;Arg;Cit;Pyl,C:7;H:6;O:2;S:1,45
+category,保护基残留,Dde residue,,Dde 保护基残留,164.08378,,Lys;Orn;Dab;Dap;Hyl,C:10;H:12;O:2,55
+category,保护基残留,ivDde residue,,ivDde 保护基残留,206.13076,,Lys;Orn;Dab;Dap;Hyl,C:13;H:18;O:2,50
+category,保护基残留,Alloc residue,,Alloc 保护基残留,84.02114,,Lys;Orn;Dab;Dap;Hyl,C:4;H:4;O:2,50
+category,保护基残留,Allyl residue,,Alloc 部分脱除 (N-烯丙基残留),40.03132,,Lys,C:3;H:4,45
+category,保护基残留,Propyl residue,,Alloc 过还原 (N-丙基残留),42.04698,,Lys,C:3;H:6,45
+category,保护基残留,Fmoc fluorene residue,,Fmoc 脱保护 DBF 加合物,165.0704,,,C:13;H:9,25
+category,保护基残留,Mmt residue,,Mmt 保护基残留,272.12019,,Lys;Orn;Dab;Dap;Hyl;His;Trp;Ser;Thr;Tyr,C:20;H:16;O:1,45
+category,保护基残留,Mtt residue,,Mtt 保护基残留,256.12528,,Lys;Orn;Dab;Dap;Hyl,C:20;H:16,45
+category,保护基残留,StBu residue,,S-叔丁基硫保护,88.03471,,Cys;Pen;Sec,C:4;H:8;S:1,45
+category,保护基残留,Acm residue,,乙酰氨基甲基保护,71.03713,,Cys;Pen;Sec,C:3;H:5;N:1;O:1,45
+category,保护基残留,Mob residue,,对甲氧基苄基保护,120.05755,,Cys;Pen;Sec,C:8;H:8;O:1,45
+category,保护基残留,Z (Cbz) residue,,苄氧羰基保护,134.03680,,Lys;Orn;Dab;Dap;Hyl;His,C:8;H:6;O:2,45
+category,保护基残留,OMpe residue,,3-甲基-3-戊基酯保护 (Mpe),84.09396,,Asp;Glu;Aad;gGlu;AEEA,C:6;H:12,45
+category,保护基残留,OEpe residue,,3-乙基-3-戊基酯保护 (Epe),98.10962,,Asp;Glu;Aad;gGlu;AEEA,C:7;H:14,45
+category,保护基残留,OAll residue,,烯丙基酯保护 (OAll),40.03132,,Asp;Glu;Aad;gGlu;AEEA,C:3;H:4,45
+category,保护基残留,ODmab residue,,"4-{N-[1-(4,4-二甲基-2,6-二氧代环己亚基)-3-甲基丁基]氨基}苄酯 (Dmab)",311.18864,,Asp;Glu;Aad;gGlu;AEEA,C:20;H:25;N:1;O:2,45
+category,保护基残留,O1Ad residue,,1-金刚烷基酯保护 (O-1-Ad),134.10962,,Asp;Glu;Aad;gGlu;AEEA,C:10;H:14,45
+category,保护基残留,Mtr residue,,"4-甲氧基-2,3,6-三甲基苯磺酰基保护 (Mtr)",212.05076,,Arg;Cit,C:10;H:12;O:3;S:1,30
+category,保护基残留,Mts residue,,均三甲苯-2-磺酰基保护 (Mts),182.04019,,Arg;Cit;His;Trp,C:9;H:10;O:2;S:1,30
+category,保护基残留,Dnp residue,,"2,4-二硝基苯基保护 (Dnp)",166.00144,,His;Lys;Tyr;Cys;Pen,C:6;H:2;N:2;O:4,30
+category,保护基残留,Bzl residue,,苄基保护 (Bzl),90.04698,,Ser;Thr;Tyr;Asp;Glu;Cys;Pen,C:7;H:6,45
+category,保护基残留,ClTrt residue,,2-氯三苯甲基保护 (2-Cl-Trt),276.07064,,Cys;Pen;His,C:19;H:13;Cl:1,15
+category,保护基残留,Xan residue,,9-呫吨基保护 (Xan),180.05755,,Cys;Pen;His;Asn;Gln,C:13;H:8;O:1,45
+category,保护基残留,Dmb residue,,"2,4-二甲氧基苄基保护 (Dmb)",150.06812,,Asn;Gln;His,C:9;H:10;O:2,45
+category,保护基残留,Tmob residue,,"2,4,6-三甲氧基苄基保护 (Tmob)",180.07869,,Asn;Gln;His,C:10;H:12;O:3,45
+category,保护基残留,Mbh residue,,"4,4'-二甲氧基二苯甲基保护 (Mbh)",226.09944,,Asn;Gln,C:15;H:14;O:2,45
+category,保护基残留,Npys residue,,3-硝基-2-吡啶亚磺酰基保护 (Npys),153.98369,,Cys;Pen,C:5;H:2;N:2;O:2;S:1,20
+category,保护基残留,2BrZ residue,,2-溴苄氧羰基保护 (2-BrZ),211.94731,,Tyr,C:8;H:5;Br:1;O:2,10
+category,保护基残留,ClZ residue,,2-氯苄氧羰基保护 (2-ClZ),167.99782,,Tyr,C:8;H:5;Cl:1;O:2,10
+category,保护基残留,Tyr(Me) demethylation (-CH2),,Tyr(O-Me) 脱甲基 (碱性条件丢失保护基),-14.01566,,Tyr(Me),C:-1;H:-2,45
+category,保护基残留,Benzylation (+Bn),,苄基化 (N-/O-/S- 上 Bn 残留),90.04698,,Lys;Cys;Ser;Thr;Tyr,C:7;H:6,35
+category,保护基残留,TFA covalent modification (+CF3CO),,TFA 共价修饰 (TFA/哌啶/脱保护副反应产物),95.98227,,Lys;His;Cys;Ser;Thr;Tyr,C:2;F:3;O:1;H:-1,30
+category,保护基残留,Ac (Acetylation),,乙酰化,42.01057,1,,C:2;H:2;O:1,90
+category,保护基残留,Formylation (CHO),,甲酰化,27.99491,,,C:1;O:1,45
+category,保护基残留,"Pseudoproline (Me,MePro) residue",,"伪脯二肽 (Ser/Thr(ΨMe,MePro)) 未完全脱除: 2,2-二甲基噁唑烷残留",40.03132,,Ser;Thr,C:3;H:4,45
+category,保护基残留,OMe residue,,甲酯残留 (Asp/Glu 侧链),14.01566,,Asp;Glu;Aad;gGlu;AEEA,C:1;H:2,45
+category,保护基残留,OEt residue,,乙酯残留 (Asp/Glu 侧链),28.03132,,Asp;Glu;Aad;gGlu;AEEA,C:2;H:4,45
+category,保护基残留,OBzl residue,,苄酯残留 (Asp/Glu 侧链),90.04698,,Asp;Glu;Aad;gGlu;AEEA,C:7;H:6,45
+category,保护基残留,OtBu residue,,叔丁酯残留 (Asp/Glu 侧链),56.06264,,Asp;Glu;Aad;gGlu;AEEA,C:4;H:8,45
+category,氨基酸转化,Deamidation (Asn→Asp / Gln→Glu),,脱酰胺,0.9840,7,Asn;Gln,N:-1;H:-1;O:1,85
+category,氨基酸转化,Citrulline (Arg→Cit),,精氨酸→瓜氨酸转化,0.9840,,Arg,N:-1;H:-1;O:1,80
+category,氨基酸转化,Piperidine amide (Asp/Glu),,Asp/Glu 侧链与哌啶形成酰胺 (Fmoc 脱保护副反应),67.0786,,Asp;Glu,C:5;H:9;N:1;O:-1,60
+category,氨基酸转化,Arg to Orn (deguanidination),,精氨酸脱胍基 (arginase / 酸水解副反应),-43.0296,,Arg,C:-1;N:-2;H:-3,80
+category,氨基酸转化,Dimethylamine amide (Asp/Glu),,Asp/Glu 侧链与二甲胺形成 N-N-二甲基酰胺 (DMF 降解或 DMA 残留副反应),27.0473,,Asp;Glu,C:2;H:5;N:1;O:-1,50
+category,二硫键,Disulfide bond (-2H),,二硫键形成 (一对 Cys),-2.0157,39,Cys,H:-2,80
+category,其他,Methylation (+CH2),,甲基化,14.0157,34,,C:1;H:2,60
+category,其他,Dimethylation (+2CH2),,二甲基化,28.0313,36,,C:2;H:4,60
+category,其他,Carbamylation (+CONH2),,氨甲酰化,43.0058,,,C:1;H:1;N:1;O:1,60
+category,糖化,Glycation (CML +C2H2O2),,糖化终产物羧甲基赖氨酸 (CML),58.0055,,,C:2;H:2;O:2,60
 # v5.1: 新增 20 条杂质 (缩合剂封端 / 二硫键副产物 / 氧化扩展 / 磷酸 / 糖化 / 烷化)
 # 见 docs/CHANGELOG 的 v5.1 节. 质量均与 NIST composition 一致 (diff < 0.001 Da).
-category,缩合剂封端,DIC guanidine cap,,游离 N 端 + DIC → N-N'-二异丙基胍 (HOBt 缺失时常见),125.1079,,,C:7;H:13;N:2
-category,缩合剂封端,DCC guanidine cap,,游离 N 端 + DCC → N-N'-二环己基胍 (HOBt 缺失时常见),205.1706,,,C:13;H:21;N:2
-category,缩合剂封端,NN-Dimethylcarbamylation,,游离 N 端 + HBTU/HATU → NMe2 甲酰胺化 (四甲基脲鎓副反应),71.0371,,,C:3;H:5;N:1;O:1
-category,二硫键,Trisulfide (+S),,二硫键多插 1 个 S 形成三硫键 (Cys-rich 重组药常见),29.9564,,Cys,S:1;H:-2
-category,二硫键,Lanthionine crosslink,,Cys-SH 攻击脱水 Ser → 硫醚桥 (去 NH3),-17.0266,,Cys;Ser,N:-1;H:-3
-category,氧化,Cysteic acid (+3O),,Cys 完全氧化成磺酸 (Met+3O 的 Cys 类类),47.9847,,Cys,O:3
-category,氧化,Tyr nitration (+NO2),,Tyr 苯酚被 NO2· 攻击 (硝化应激副反应),44.9851,,Tyr,H:-1;N:1;O:2
-category,氧化,Tyr chlorination (+Cl-H),,Tyr 苯酚氯化 (次氯酸/氯胺残留),33.9610,,Tyr,Cl:1;H:-1
-category,氧化,Tyr bromination (+Br-H),,Tyr 苯酚溴化 (溴酚蓝染料残留),77.9105,,Tyr,Br:1;H:-1
-category,氧化,Trp → kynurenine (+2O),,Trp 紫外氧化开环 → N-甲酰犬尿氨酸 (NFK),31.9898,,Trp,O:2
-category,氧化,His +2O (double),,His 双重氧化 (天冬氨酸样产物),31.9898,,His,O:2
-category,氧化,Pro hydroxylation (+O),,Pro → Hyp (胶原/PXP 序列常见),15.9949,,Hyp;Pro,O:1
-category,磷酸,Phosphorylation (+HPO3),,Ser/Thr/Tyr 磷酸化 (蛋白 PTM),79.9663,,Ser;Thr;Tyr,H:1;O:3;P:1
-category,糖化,Glycation (Hexose),,Lys 与葡萄糖反应 (糖尿病/AGEs),162.0529,,Lys,C:6;H:10;O:5
-category,糖化,Methylglyoxal-H1 on Arg,,Arg 与丙酮醛反应 (AGEs 标志),72.0211,,Arg,C:3;H:4;O:2
-category,烷化,NEM adduct on Cys,,N-乙基马来酰亚胺封闭游离 Cys-SH (生化烷化常用),125.0478,,Cys,C:6;H:7;N:1;O:2
-category,烷化,IAM adduct on Cys,,碘乙酰胺封闭游离 Cys-SH (酶解/质谱前烷化),57.0215,,Cys,C:2;H:3;N:1;O:1
-category,烷化,DTT reduction (+2H),,二硫键 DTT 还原后每 Cys +2H,2.0157,,Cys,H:2
-category,其他,Homoserine lactone (CNBr),,Met 被 CNBr 裂解 → 同型丝氨酸内酯 (CNBr 裂解标志),-31.0007,,Met,C:-1;H:-3;O:1;S:-1
-category,其他,PEG-1 adduct (+CH2CH2O),,PEG 沉淀纯化残留 (蛋白/肽纯化常见),44.0262,,,C:2;H:4;O:1
-n_term_prefix,,,,自由氨基 (H-),0.0000,,,
-n_term_prefix,,,H-,自由氨基 (H-),0.0000,,,
-n_term_prefix,,,Ac-,N-乙酰化 (Ac),42.0106,,,
-n_term_prefix,,,Boc-,N-Boc 保护,100.0399,,,
-n_term_prefix,,,Fmoc-,N-Fmoc 保护,222.0678,,,
-n_term_prefix,,,Z-,N-Cbz (苄氧羰基),134.0368,,,
-n_term_prefix,,,Alloc-,N-Alloc (烯丙基氧羰基),84.0211,,,
-c_term_suffix,,,-OH,自由羧酸 (-OH),0.0000,,,
-c_term_suffix,,,-NH2,C-端酰胺 (-NH2),-0.9841,,,
-c_term_suffix,,,-OMe,C-甲酯 (-OMe),14.0157,,,
-c_term_suffix,,,-OEt,C-乙酯 (-OEt),28.0313,,,
-c_term_suffix,,,-NHCH3,C-N-甲胺,14.0157,,,
-c_term_suffix,,,-OBzl,C-苄酯 (-OBzl),90.0470,,,
-c_term_suffix,,,-OtBu,C-叔丁酯 (-OtBu),56.0626,,,
-side_chain_prot,,,Boc,Boc 保护,100.0399,,Lys;Orn;Dab;Dap;Hyl;His;Trp;Pyl;AEEA,
-side_chain_prot,,,Fmoc,Fmoc 保护,222.0678,,,
-side_chain_prot,,,tBu,tBu 保护,56.0626,,Ser;Thr;Tyr;Hyp,
-side_chain_prot,,,Trt,Trt 保护,242.1096,,Cys;Pen;Sec;His;Trp;Asn;Gln,
-side_chain_prot,,,Pbf,Pbf 保护,252.0916,,Arg;Cit,
-side_chain_prot,,,Pmc,Pmc 保护,194.1055,,Arg;Cit;Trp,
-side_chain_prot,,,Tos,Tosyl 保护,154.0191,,His;Trp;Arg;Cit;Pyl,
-side_chain_prot,,,Dde,Dde 保护,146.0844,,Lys;Orn;Dab;Dap;Hyl,
-side_chain_prot,,,ivDde,ivDde 保护,174.1157,,Lys;Orn;Dab;Dap;Hyl,
-side_chain_prot,,,Alloc,Alloc 保护,84.0211,,Lys;Orn;Dab;Dap;Hyl,
-side_chain_prot,,,Mmt,Mmt 保护,246.1049,,Lys;Orn;Dab;Dap;Hyl;His;Trp;Ser;Thr;Tyr,
-side_chain_prot,,,Mtt,Mtt 保护,213.1154,,Lys;Orn;Dab;Dap;Hyl,
-side_chain_prot,,,StBu,S-叔丁基硫保护,88.0354,,Cys;Pen;Sec,
-side_chain_prot,,,Acm,乙酰氨基甲基保护,71.0371,,Cys;Pen;Sec,
-side_chain_prot,,,Mob,对甲氧基苄基保护,108.0211,,Cys;Pen;Sec,
-side_chain_prot,,,Z,Cbz 保护,134.0368,,Lys;Orn;Dab;Dap;Hyl;His,
-side_chain_prot,,,OMe,侧链甲酯 (-COOMe),14.0157,,Asp;Glu;Aad;gGlu;AEEA,
-side_chain_prot,,,OEt,侧链乙酯 (-COOEt),28.0313,,Asp;Glu;Aad;gGlu;AEEA,
-side_chain_prot,,,OBzl,侧链苄酯 (-COOBzl),90.0470,,Asp;Glu;Aad;gGlu;AEEA,
-side_chain_prot,,,OtBu,侧链叔丁酯 (-COOtBu),56.0626,,Asp;Glu;Aad;gGlu;AEEA,
+category,缩合剂封端,DIC guanidine cap,,游离 N 端 + DIC → N-N'-二异丙基胍 (HOBt 缺失时常见),125.1079,,,C:7;H:13;N:2,55
+category,缩合剂封端,DCC guanidine cap,,游离 N 端 + DCC → N-N'-二环己基胍 (HOBt 缺失时常见),205.1706,,,C:13;H:21;N:2,55
+category,缩合剂封端,NN-Dimethylcarbamylation,,游离 N 端 + HBTU/HATU → NMe2 甲酰胺化 (四甲基脲鎓副反应),71.0371,,,C:3;H:5;N:1;O:1,55
+category,二硫键,Trisulfide (+S),,二硫键多插 1 个 S 形成三硫键 (Cys-rich 重组药常见),29.9564,,Cys,S:1;H:-2,55
+category,二硫键,Lanthionine crosslink,,Cys-SH 攻击脱水 Ser → 硫醚桥 (去 NH3),-17.0266,,Cys;Ser,N:-1;H:-3,55
+category,氧化,Cysteic acid (+3O),,Cys 完全氧化成磺酸 (Met+3O 的 Cys 类类),47.9847,,Cys,O:3,85
+category,氧化,Tyr nitration (+NO2),,Tyr 苯酚被 NO2· 攻击 (硝化应激副反应),44.9851,,Tyr,H:-1;N:1;O:2,85
+category,氧化,Tyr chlorination (+Cl-H),,Tyr 苯酚氯化 (次氯酸/氯胺残留),33.9610,,Tyr,Cl:1;H:-1,15
+category,氧化,Tyr bromination (+Br-H),,Tyr 苯酚溴化 (溴酚蓝染料残留),77.9105,,Tyr,Br:1;H:-1,15
+category,氧化,Trp → kynurenine (+2O),,Trp 紫外氧化开环 → N-甲酰犬尿氨酸 (NFK),31.9898,,Trp,O:2,85
+category,氧化,His +2O (double),,His 双重氧化 (天冬氨酸样产物),31.9898,,His,O:2,85
+category,氧化,Pro hydroxylation (+O),,Pro → Hyp (胶原/PXP 序列常见),15.9949,,Hyp;Pro,O:1,85
+category,磷酸,Phosphorylation (+HPO3),,Ser/Thr/Tyr 磷酸化 (蛋白 PTM),79.9663,,Ser;Thr;Tyr,H:1;O:3;P:1,55
+category,糖化,Glycation (Hexose),,Lys 与葡萄糖反应 (糖尿病/AGEs),162.0529,,Lys,C:6;H:10;O:5,50
+category,糖化,Methylglyoxal-H1 on Arg,,Arg 与丙酮醛反应 (AGEs 标志),72.0211,,Arg,C:3;H:4;O:2,50
+category,烷化,NEM adduct on Cys,,N-乙基马来酰亚胺封闭游离 Cys-SH (生化烷化常用),125.0478,,Cys,C:6;H:7;N:1;O:2,50
+category,烷化,IAM adduct on Cys,,碘乙酰胺封闭游离 Cys-SH (酶解/质谱前烷化),57.0215,,Cys,C:2;H:3;N:1;O:1,50
+category,烷化,DTT reduction (+2H),,二硫键 DTT 还原后每 Cys +2H,2.0157,,Cys,H:2,50
+category,其他,Homoserine lactone (CNBr),,Met 被 CNBr 裂解 → 同型丝氨酸内酯 (CNBr 裂解标志),-31.0007,,Met,C:-1;H:-3;O:1;S:-1,30
+category,其他,PEG-1 adduct (+CH2CH2O),,PEG 沉淀纯化残留 (蛋白/肽纯化常见),44.0262,,,C:2;H:4;O:1,30
+# v6.3: EDT (1,2-乙二硫醇) 清除剂相关加合物 (TFA 裂解); 质量按 composition 反推
+category,清除剂加合物,EDT adduct on Ser/Thr (+EDT-H2O),,EDT 将 Ser/Thr 侧链羟基取代为 -S-CH2CH2-SH (Unimod 200; PSI-MOD 00553),75.98055,200,Ser;Thr,C:2;H:4;S:2;O:-1,60
+category,清除剂加合物,Cys-EDT mixed disulfide (+EDT-2H),,EDT 与 Cys 巯基形成混合二硫键 -S-S-CH2CH2-SH (Yang +92),91.97546,,Cys;Pen,C:2;H:4;S:2,60
+category,清除剂加合物,Trp-EDT adduct (+EDT-2H),,"EDT 对 Trp 吲哚 C2/C3 的亲电取代, 生成 -S-CH2CH2-SH (与 Cys-EDT 同质量; 建议 TCEP/MS-MS 确认位点)",91.97546,,Trp,C:2;H:4;S:2,60
+category,清除剂加合物,Cys-EDT-tBu adduct,,Cys-EDT 混合二硫键的自由巯基被 tBu 封端 -S-S-CH2CH2-S-tBu (Yang +148),148.03810,,Cys;Pen,C:6;H:12;S:2,60
+category,清除剂加合物,Trp-EDT-TFA cyclic adduct,,EDT 与 TFA 形成环状二硫代缩醛阳离子后进攻 Trp 吲哚 C2 (Sieber 1987; DeltaMass 172),171.96283,,Trp,C:4;H:3;F:3;S:2,60
+n_term_prefix,,,,自由氨基 (H-),0.00000,,,,
+n_term_prefix,,,H-,自由氨基 (H-),0.00000,,,,
+n_term_prefix,,,NH2-,自由氨基 (H-),0.00000,,,,
+n_term_prefix,,,H2N-,自由氨基 (H-),0.00000,,,,
+n_term_prefix,,,Ac-,N-乙酰化 (Ac),42.01057,,,C:2;H:2;O:1,
+n_term_prefix,,,Boc-,N-Boc 保护,100.05246,,,C:5;H:8;O:2,
+n_term_prefix,,,Fmoc-,N-Fmoc 保护,222.06812,,,C:15;H:10;O:2,
+n_term_prefix,,,Z-,N-Cbz (苄氧羰基),134.03680,,,C:8;H:6;O:2,
+n_term_prefix,,,Alloc-,N-Alloc (烯丙基氧羰基),84.02114,,,C:4;H:4;O:2,
+c_term_suffix,,,-OH,自由羧酸 (-OH),0.00000,,,,
+c_term_suffix,,,-NH2,C-端酰胺 (-NH2),-0.98401,,,N:1;H:1;O:-1,
+c_term_suffix,,,-OMe,C-甲酯 (-OMe),14.01566,,,C:1;H:2,
+c_term_suffix,,,-OEt,C-乙酯 (-OEt),28.03132,,,C:2;H:4,
+c_term_suffix,,,-NHCH3,C-N-甲胺,13.03165,,,C:1;H:3;N:1;O:-1,
+c_term_suffix,,,-OBzl,C-苄酯 (-OBzl),90.04698,,,C:7;H:6,
+c_term_suffix,,,-OtBu,C-叔丁酯 (-OtBu),56.06264,,,C:4;H:8,
+side_chain_prot,,,Boc,Boc 保护,100.05246,,Lys;Orn;Dab;Dap;Hyl;His;Trp;Pyl;AEEA,C:5;H:8;O:2,55
+side_chain_prot,,,Fmoc,Fmoc 保护,222.06812,,,C:15;H:10;O:2,50
+side_chain_prot,,,tBu,tBu 保护,56.06264,,Ser;Thr;Tyr;Hyp,C:4;H:8,55
+side_chain_prot,,,Trt,Trt 保护,242.10962,,Cys;Pen;Sec;His;Trp;Asn;Gln,C:19;H:14,55
+side_chain_prot,,,Pbf,Pbf 保护,252.08208,,Arg;Cit,C:13;H:16;O:3;S:1,55
+side_chain_prot,,,Pmc,Pmc 保护,266.09774,,Arg;Cit;Trp,C:14;H:18;O:3;S:1,50
+side_chain_prot,,,Tos,Tosyl 保护,154.00887,,His;Trp;Arg;Cit;Pyl,C:7;H:6;O:2;S:1,50
+side_chain_prot,,,Dde,Dde 保护,164.08378,,Lys;Orn;Dab;Dap;Hyl,C:10;H:12;O:2,55
+side_chain_prot,,,ivDde,ivDde 保护,206.13076,,Lys;Orn;Dab;Dap;Hyl,C:13;H:18;O:2,50
+side_chain_prot,,,Alloc,Alloc 保护,84.02114,,Lys;Orn;Dab;Dap;Hyl,C:4;H:4;O:2,50
+side_chain_prot,,,Mmt,Mmt 保护,272.12019,,Lys;Orn;Dab;Dap;Hyl;His;Trp;Ser;Thr;Tyr,C:20;H:16;O:1,50
+side_chain_prot,,,Mtt,Mtt 保护,256.12528,,Lys;Orn;Dab;Dap;Hyl,C:20;H:16,50
+side_chain_prot,,,StBu,S-叔丁基硫保护,88.03471,,Cys;Pen;Sec,C:4;H:8;S:1,50
+side_chain_prot,,,Acm,乙酰氨基甲基保护,71.03713,,Cys;Pen;Sec,C:3;H:5;N:1;O:1,50
+side_chain_prot,,,Mob,对甲氧基苄基保护,120.05755,,Cys;Pen;Sec,C:8;H:8;O:1,50
+side_chain_prot,,,Z,Cbz 保护,134.03680,,Lys;Orn;Dab;Dap;Hyl;His,C:8;H:6;O:2,50
+side_chain_prot,,,OMe,侧链甲酯 (-COOMe),14.01566,,Asp;Glu;Aad;gGlu;AEEA,C:1;H:2,50
+side_chain_prot,,,OEt,侧链乙酯 (-COOEt),28.03132,,Asp;Glu;Aad;gGlu;AEEA,C:2;H:4,50
+side_chain_prot,,,OBzl,侧链苄酯 (-COOBzl),90.04698,,Asp;Glu;Aad;gGlu;AEEA,C:7;H:6,50
+side_chain_prot,,,OtBu,侧链叔丁酯 (-COOtBu),56.06264,,Asp;Glu;Aad;gGlu;AEEA,C:4;H:8,50
+side_chain_prot,,,OMpe,3-甲基-3-戊基酯保护 (-COOMpe),84.09396,,Asp;Glu;Aad;gGlu;AEEA,C:6;H:12,50
+side_chain_prot,,,OEpe,3-乙基-3-戊基酯保护 (-COOEpe),98.10962,,Asp;Glu;Aad;gGlu;AEEA,C:7;H:14,50
+side_chain_prot,,,OAll,烯丙基酯保护 (-COOAll),40.03132,,Asp;Glu;Aad;gGlu;AEEA,C:3;H:4,50
+side_chain_prot,,,ODmab,"4-{N-[1-(4,4-二甲基-2,6-二氧代环己亚基)-3-甲基丁基]氨基}苄酯保护 (-COODmab)",311.18864,,Asp;Glu;Aad;gGlu;AEEA,C:20;H:25;N:1;O:2,50
+side_chain_prot,,,O1Ad,1-金刚烷基酯保护 (-COO-1-Ad),134.10962,,Asp;Glu;Aad;gGlu;AEEA,C:10;H:14,50
+side_chain_prot,,,Mtr,"4-甲氧基-2,3,6-三甲基苯磺酰基保护",212.05076,,Arg;Cit,C:10;H:12;O:3;S:1,30
+side_chain_prot,,,Mts,均三甲苯-2-磺酰基保护,182.04019,,Arg;Cit;His;Trp,C:9;H:10;O:2;S:1,30
+side_chain_prot,,,Dnp,"2,4-二硝基苯基保护",166.00144,,His;Lys;Tyr;Cys;Pen,C:6;H:2;N:2;O:4,30
+side_chain_prot,,,Bzl,苄基保护 (醚/硫醚/酯),90.04698,,Ser;Thr;Tyr;Asp;Glu;Cys;Pen,C:7;H:6,50
+side_chain_prot,,,ClTrt,2-氯三苯甲基保护 (2-Cl-Trt),276.07064,,Cys;Pen;His,C:19;H:13;Cl:1,15
+side_chain_prot,,,Xan,9-呫吨基保护,180.05755,,Cys;Pen;His;Asn;Gln,C:13;H:8;O:1,50
+side_chain_prot,,,Dmb,"2,4-二甲氧基苄基保护",150.06812,,Asn;Gln;His,C:9;H:10;O:2,50
+side_chain_prot,,,Tmob,"2,4,6-三甲氧基苄基保护",180.07869,,Asn;Gln;His,C:10;H:12;O:3,50
+side_chain_prot,,,Mbh,"4,4'-二甲氧基二苯甲基保护",226.09944,,Asn;Gln,C:15;H:14;O:2,50
+side_chain_prot,,,Npys,3-硝基-2-吡啶亚磺酰基保护,153.98369,,Cys;Pen,C:5;H:2;N:2;O:2;S:1,20
+side_chain_prot,,,2BrZ,2-溴苄氧羰基保护 (2-BrZ),211.94731,,Tyr,C:8;H:5;Br:1;O:2,10
+side_chain_prot,,,ClZ,2-氯苄氧羰基保护 (2-ClZ),167.99782,,Tyr,C:8;H:5;Cl:1;O:2,10
